@@ -5,8 +5,11 @@
   "main": "backend/servidor.js",
   "scripts": {
     "start": "node backend/servidor.js",
+    "start:pwa": "node pwa_atacante/servidor.js",
+    "iniciar": "./iniciar.sh",
     "dev": "node --watch backend/servidor.js",
     "test:sqli": "python3 scripts_ataque/ataque_sqli.py",
+    "test:sqli-login": "python3 scripts_ataque/ataque_sqli_login.py",
     "test:dos": "python3 scripts_ataque/ataque_dos.py",
     "test:auth": "python3 scripts_ataque/prueba_autenticacion.py"
   },

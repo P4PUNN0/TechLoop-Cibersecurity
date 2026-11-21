@@ -1,0 +1,30 @@
+[
+  {
+    "id": 1,
+    "nombre": "Administrador TechLoop",
+    "correo": "admin@techloop.com",
+    "password_hash": "$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe",
+    "rol": "admin"
+  },
+  {
+    "id": 2,
+    "nombre": "Rodrigo Pérez",
+    "correo": "rodrigo@techloop.com",
+    "password_hash": "$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe",
+    "rol": "admin"
+  },
+  {
+    "id": 3,
+    "nombre": "José Hernández",
+    "correo": "jose@techloop.com",
+    "password_hash": "$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe",
+    "rol": "cliente"
+  },
+  {
+    "id": 4,
+    "nombre": "Ian Rogers",
+    "correo": "ian@techloop.com",
+    "password_hash": "$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe",
+    "rol": "admin"
+  }
+]

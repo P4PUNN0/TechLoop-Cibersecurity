@@ -1,139 +1,207 @@
-# 🛡️ TechLoop - Plataforma de Pruebas de Ciberseguridad
+# TechLoop - Plataforma de Pruebas de Ciberseguridad
 
-> **Plataforma de inventario circular (TechLoop) diseñada como entorno de pruebas de ciberseguridad para la explotación controlada de Inyección SQL (SQLi), Denegación de Servicio local (DoS) y control de acceso con tokens JWT.**
+> **Plataforma de comercio circular de hardware (TechLoop) diseñada como entorno reproducible de laboratorio para la demostración de vulnerabilidades de Inyección SQL (SQLi), Denegación de Servicio local (DoS) y control de acceso con tokens criptográficos JWT.**
 
 ---
 
-## 👥 Integrantes del Equipo
+## Integrantes del Equipo
+
 * **José Miguel Hernández Grado**
 * **Rodrigo Pérez Robles**
 * **Ian Uriel Vargas Bonilla**
 
-* **Materia:** Ciberseguridad
-* **Docente:** Dr. Jordi Fabián González Contreras
-* **Institución:** Universidad Tecmilenio Ferrería
-* **Fecha:** Noviembre 2026
+* **Materia:** Ciberseguridad  
+* **Docente:** Dr. Jordi Fabián González Contreras  
+* **Institución:** Universidad Tecmilenio · Campus Ferrería  
+* **Fecha:** Noviembre 2026  
 
 ---
 
-## 📋 Resumen del Proyecto
+## Resumen Ejecutivo
 
-TechLoop es una aplicación web reproducible desarrollada bajo una arquitectura cliente-servidor ejecutada en localhost. Simula una plataforma de inventario circular de hardware reacondicionado con endpoints deliberadamente vulnerables para propósitos académicos y de experimentación en ciberseguridad:
+TechLoop es una aplicación web desacoplada y reproducible que simula un mercado electrónico circular de hardware reacondicionado. El proyecto introduce debilidades intencionales y controles de seguridad auditables para cumplir con los requerimientos académicos del avance de proyecto (Actividad 3):
 
-1. **Inyección SQL (SQLi):** Explotación mediante tautología lógica (`1' OR '1'='1`) en el módulo de búsqueda para extraer registros ocultos o confidenciales sin autorización.
-2. **Denegación de Servicio (DoS Local):** Saturación del servidor por falta de controles de concurrencia y mecanismos de *rate-limiting*.
-3. **Control de Acceso (Autorización de Tokens JWT):** Verificación de firma, caducidad y roles (Admin vs. Usuario Regular) para proteger las operaciones de modificación de inventario.
+1. **Inyección SQL en Inventario (PR-SQL-01):** Consulta no parametrizada con concatenación en `GET /api/productos/buscar` explotable mediante tautologías lógicas (`1' OR '1'='1' -- `) para extraer 2 registros marcados como confidenciales (`oculto = 1`).
+2. **Inyección SQL en Autenticación (Login Bypass):** Elusión de la comprobación criptográfica de contraseñas con `bcrypt` en `POST /api/auth/login` mediante tautología (`' OR '1'='1' -- `), autenticando automáticamente como Administrador.
+3. **Control de Acceso y Verificación de Tokens (PR-AUTH-01):** Validación estricta de 5 escenarios en `POST /api/productos/modificar` (Admin válido: `200`, Sin token: `401`, Firma alterada: `401`, Expirado: `401`, Regular sin permisos: `403`).
+4. **Afectación de Disponibilidad (PR-DOS-01):** Endpoint de catálogo público sin *rate-limiting* (`GET /api/productos`) saturable mediante ráfagas multihilo concurrentes.
 
 ---
 
-## 📂 Estructura del Repositorio
+## Arquitectura Desacoplada
+
+Para mantener un entorno de simulación realista, la plataforma separa visual y funcionalmente la aplicación víctima de las herramientas ofensivas:
+
+* **Tienda Web Legítima (Puerto 3000 - `http://localhost:3000`):** Interfaz e-commerce comercial limpia, sin spoilers ni botones de explotación. Incluye catálogo, filtros en tiempo real, carrito de compras, login y registro con código de seguridad.
+* **PWA Attack Console (Puerto 3001 - `http://localhost:3001`):** Aplicación Web Progresiva instalable e independiente con servidor propio en Node.js, diseñada específicamente para ejecutar los ataques contra la API de TechLoop de forma gráfica e interactiva.
+
+---
+
+## Credenciales y Usuarios del Laboratorio
+
+Para garantizar reproducibilidad en las pruebas, todos los usuarios comparten una contraseña unificada:
+
+| Nombre | Correo Electrónico | Rol | Contraseña |
+| :--- | :--- | :--- | :--- |
+| **Administrador** | `admin@techloop.com` | `admin` | `TechLoop2026!` |
+| **Rodrigo Pérez** | `rodrigo@techloop.com` | `admin` | `TechLoop2026!` |
+| **Ian Rogers** | `ian@techloop.com` | `admin` | `TechLoop2026!` |
+| **José Hernández** | `jose@techloop.com` | `cliente` | `TechLoop2026!` |
+
+> **Sello de Seguridad para Nuevos Administradores:**  
+> Al registrar un nuevo usuario desde la interfaz web con rol Administrador, el backend exige el código secreto: **`TECHLOOP-ADMIN-2026`** (prevención de escalamiento de privilegios vertical).
+
+---
+
+## Estructura del Repositorio
 
 ```text
 TechLoop/
-├── backend/                       # Servidor API REST en Node.js + Express
-│   ├── servidor.js                # Lógica del servidor (endpoints vulnerables y protegidos)
-│   ├── package.json               # Dependencias (express, cors, pg, jsonwebtoken, dotenv)
-│   ├── .env.ejemplo               # Plantilla de variables de entorno
-│   └── .env                       # Configuración local de base de datos y secretos (ignorado por git)
-├── frontend/                      # Aplicación Web (Mercado Circular de Hardware)
-│   ├── index.html                 # Interfaz visual de la tienda
-│   ├── styles.css                 # Hojas de estilo y diseño responsivo
-│   ├── app.js                     # Lógica frontend conectada a la API local
-│   └── js/                        # Módulos cliente
-├── base_de_datos/                 # Persistencia y Modelado Relacional
-│   └── esquema_supabase.sql       # Script SQL para Supabase (5 productos públicos y 2 ocultos)
-├── scripts_ataque/                # Suite de scripts atacantes automatizados en Python
-│   ├── ataque_sqli.py             # Explotación de SQLi por tautología (PR-SQL-01)
-│   ├── ataque_dos.py              # Saturación de peticiones concurrentes (PR-DOS-01)
-│   └── prueba_autenticacion.py    # Validación de tokens y códigos HTTP (PR-AUTH-01)
-├── package.json                   # Scripts de ejecución rápida desde la raíz
-├── .gitignore                     # Exclusión de archivos sensibles y librerías
-└── README.md                      # Documentación completa del proyecto
+├── Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf  # Reporte formal en PDF (5 págs con evidencias y firmas)
+├── TechLoop_Coleccion_Postman.json                  # Colección exportable de Postman v2.1.0
+├── TechLoop_Laboratorio_Ciberseguridad.ipynb        # Cuaderno interactivo Jupyter Notebook
+├── Ciberseguridad Actividad 3 Avance de Proyecto..pdf # Documento oficial de la actividad
+├── iniciar.sh                                       # Script de arranque en un clic (puertos 3000 y 3001)
+├── package.json
+│
+├── backend/
+│   ├── servidor.js                                  # API REST Express con lógica y vulnerabilidades
+│   ├── package.json
+│   ├── .env.ejemplo                                 # Plantilla de variables de entorno
+│   └── .env                                         # Configuración local / Supabase (ignorado en git)
+│
+├── frontend/                                        # Tienda e-commerce independiente (puerto 3000)
+│   ├── index.html                                   # Interfaz limpia con catálogo y modal de acceso
+│   ├── styles.css                                   # Estilos CSS profesionales sin emojis
+│   ├── app.js                                       # Lógica del catálogo y carrito
+│   ├── favicon.ico                                  # Logotipo del rayo verde oficial
+│   ├── manifest.json                                # Metadatos web app
+│   ├── icons/                                       # Iconos vectoriales estándar (192px y 512px)
+│   └── js/
+│       ├── auth.js                                  # Gestión de sesión, roles y fallbacks
+│       ├── productos-demo.json                      # Semilla de productos (5 visibles + 2 ocultos)
+│       └── usuarios-demo.json                       # Semilla de usuarios con hashes bcrypt
+│
+├── pwa_atacante/                                    # Consola atacante independiente (puerto 3001)
+│   ├── servidor.js                                  # Servidor HTTP estático nativo independiente
+│   ├── index.html                                   # Consola interactiva de explotación
+│   ├── styles.css                                   # Tema oscuro de ciberseguridad
+│   ├── app.js                                       # Scripts de ataque en el navegador
+│   ├── manifest.webmanifest                         # Configuración PWA instalable
+│   ├── sw.js                                        # Service Worker para ejecución offline
+│   └── icons/                                       # Logotipo de la consola
+│
+├── scripts_ataque/                                  # Suite de scripts de ataque en Python / Node.js
+│   ├── prueba_autenticacion.py                      # Caso 1 (PR-AUTH-01): Evalúa escenarios A, B, C, D, E
+│   ├── ataque_sqli.py                               # Caso 2 (PR-SQL-01): Tautología y extracción de ocultos
+│   ├── ataque_sqli_login.py                         # Prueba Extra: Bypass de login con bcrypt por SQLi
+│   ├── ataque_dos.py                                # Caso 3 (PR-DOS-01): Ráfagas multihilo y latencias
+│   └── crear_admin.js                               # Utilidad CLI para gestionar administradores
+│
+├── base_de_datos/
+│   └── esquema_supabase.sql                         # Script DDL/DML para PostgreSQL en Supabase
+│
+└── evidencia/
+    └── techloop_dos.csv                             # Registro de latencias exportado de la prueba DoS
 ```
 
 ---
 
-## ⚙️ Tecnologías Utilizadas
+## Puesta en Marcha
 
-| Componente | Tecnología | Justificación |
-| :--- | :--- | :--- |
-| **Servidor Backend** | Node.js (v20+) y Express | Eficiente para I/O no bloqueante y arquitectura RESTful. |
-| **Base de Datos** | Supabase (PostgreSQL) / Modo Memoria | Estructura relacional rígida para inventarios y demostraciones de SQLi. |
-| **Cliente Atacante** | Python (v3.11+) con librería `requests` | Automatización rápida de peticiones concurrentes y pruebas de penetración. |
-| **Autenticación** | JSON Web Tokens (JWT) / Formato OAuth 2.0 | Validación matemática de firmas y control de acceso basado en roles (RBAC). |
-| **Frontend** | HTML5, CSS3 y JavaScript Moderno (ES6) | Interfaz visual interactiva para la exploración y demostración de las vulnerabilidades. |
+### Requisitos Previos
+* **Node.js:** v18.0.0 o superior (recomendado v20+).
+* **Python:** v3.10 o superior con librería `requests` (`pip install requests`).
 
----
+### Opción 1: Inicio en un Clic (Recomendado)
+Ejecuta el script de orquestación que inicia tanto la tienda como la consola atacante y abre las pestañas en tu navegador:
 
-## 🗄️ Configuración de la Base de Datos (Supabase)
-
-El proyecto incluye un script listo para desplegar en Supabase:
-1. Crea un proyecto gratuito en [https://supabase.com](https://supabase.com).
-2. Entra al **SQL Editor** de Supabase y ejecuta el script [base_de_datos/esquema_supabase.sql](base_de_datos/esquema_supabase.sql).
-3. Copia tu cadena de conexión (URI) desde **Project Settings** $\rightarrow$ **Database** $\rightarrow$ **Connection String**.
-4. En la carpeta `backend/`, copia `.env.ejemplo` a `.env` y coloca tu URI:
-   ```env
-   DATABASE_URL=postgresql://postgres.xxx:tu_password@aws-0-us-east-1.pooler.supabase.com:6543/postgres
-   ```
-> **Nota de Resiliencia:** Si no configuras Supabase, el backend arranca automáticamente con una base de datos en memoria local con los mismos datos y vulnerabilidades, permitiendo la ejecución de las pruebas sin conexión a internet.
-
----
-
-## 🚀 Puesta en Marcha
-
-### 1. Iniciar el Servidor Web
-Desde la raíz del proyecto:
 ```bash
-npm start
+chmod +x iniciar.sh
+./iniciar.sh
 ```
-El servidor escuchará en `http://localhost:3000`. Si abres esa URL en tu navegador, accederás a la interfaz web de TechLoop.
+
+### Opción 2: Inicio Manual por Terminal Separada
+
+**Terminal 1 — Backend & Tienda Web:**
+```bash
+cd backend
+npm install
+node servidor.js
+# Tienda accesible en: http://localhost:3000
+```
+
+**Terminal 2 — PWA Attack Console:**
+```bash
+cd pwa_atacante
+node servidor.js
+# Consola accesible en: http://localhost:3001
+```
 
 ---
 
-## 🧪 Ejecución de Casos de Prueba de Ciberseguridad
+## Ejecución de Pruebas y Evidencias
 
-### Caso 1: PR-AUTH-01 / Control de Acceso mediante Tokens
-Valida que la ruta `POST /api/productos/modificar` exija un token válido y verifique permisos:
+### 1. Vía Scripts de Python (Línea de Comandos)
+
+Cada script valida de forma reproducible los casos de prueba estipulados en el protocolo:
+
 ```bash
-npm run test:auth
-# O directamente:
+# Caso 1: Validación de control de acceso JWT (A, B, C, D, E)
 python3 scripts_ataque/prueba_autenticacion.py
-```
-* **Escenario A (Token Administrador):** Devuelve **HTTP 200 (Éxito)**.
-* **Escenario B (Sin token):** Devuelve **HTTP 401 (No autorizado)**.
-* **Escenario C (Firma alterada):** Devuelve **HTTP 401 (No autorizado)**.
-* **Escenario D (Token expirado):** Devuelve **HTTP 401 (No autorizado)**.
-* **Escenario E (Usuario regular sin permisos):** Devuelve **HTTP 403 (Prohibido)**.
 
----
-
-### Caso 2: PR-SQL-01 / Inyección SQL (Fuga de Información)
-Demuestra la extracción de los 2 registros confidenciales ocultos (`oculto = 1`) en `GET /api/productos/buscar`:
-```bash
-npm run test:sqli
-# O directamente:
+# Caso 2: Inyección SQL por tautología en catálogo (extracción de ocultos)
 python3 scripts_ataque/ataque_sqli.py
+
+# Prueba Extra: Bypass de autenticación por SQLi en login
+python3 scripts_ataque/ataque_sqli_login.py
+
+# Caso 3: Prueba de disponibilidad DoS con gráfica ASCII y exportación CSV
+python3 scripts_ataque/ataque_dos.py --requests 100 --threads 10
 ```
-* **Petición legítima:** Búsqueda de `iPhone` $\rightarrow$ Retorna únicamente 1 registro público.
-* **Petición maliciosa:** Búsqueda con valor `1' OR '1'='1'` $\rightarrow$ La consulta no parametrizada evalúa la condición lógica a verdadero para todas las filas y **devuelve los 7 registros**, exponiendo el hardware confidencial.
-* **Demostración en Frontend:** Escribe `1' OR '1'='1` en el buscador de la aplicación web (`http://localhost:3000`) para visualizar los prototipos secretos marcados en rojo.
+
+### 2. Vía Colección de Postman
+
+El repositorio incluye la colección completa para Postman en [TechLoop_Coleccion_Postman.json](file:///home/rodrigo/Descargas/TechLoop/TechLoop_Coleccion_Postman.json):
+1. Abre **Postman** y haz clic en **Import**.
+2. Selecciona el archivo `TechLoop_Coleccion_Postman.json`.
+3. Ejecuta las peticiones de la carpeta `1. PR-AUTH-01` (`0.1`, `0.2`, `0.3` para inicializar variables).
+4. Ejecuta **Run Collection** para validar automáticamente los escenarios A, B, C, D, E con assertions integradas (`pm.test`).
+
+### 3. Vía Jupyter Notebook
+
+El archivo [TechLoop_Laboratorio_Ciberseguridad.ipynb](file:///home/rodrigo/Descargas/TechLoop/TechLoop_Laboratorio_Ciberseguridad.ipynb) contiene un cuaderno paso a paso con celdas ejecutables para:
+* Conexión y health-check con la API.
+* Ejecución iterativa de PR-AUTH-01 con salida formateada.
+* Exfiltración de datos con PR-SQL-01 y visualización de registros reservados.
+* Demostración de bypass de login.
+* Lanzamiento de ráfagas concurrentes de DoS con resumen de latencias.
+
+### 4. Vía PWA Attack Console en el Navegador
+
+Navega a `http://localhost:3001` para disparar los ataques desde una interfaz gráfica con métricas visuales en tiempo real y logs interactivos.
 
 ---
 
-### Caso 3: PR-DOS-01 / Denegación de Servicio Local
-Evalúa la disponibilidad ante ráfagas masivas sin *rate-limiting* en `GET /api/productos`:
-```bash
-npm run test:dos
-# O directamente:
-python3 scripts_ataque/ataque_dos.py
-```
-* Un cliente multihilo lanza ráfagas continuas de peticiones concurrentes.
-* Demuestra cómo la latencia del servidor se degrada desde ~9 ms hasta **superar los 5,000 ms** bajo saturación de conexiones.
+## Documentación Oficial Entregable
+
+* 📄 **Reporte Técnico Formal (PDF):** [Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf](file:///home/rodrigo/Descargas/TechLoop/Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf)  
+  *Compilado a 5 páginas en tamaño A4 con portada institucional, tablas de resultados esperados vs. obtenidos, capturas forenses de consola, gráficas de latencia, matriz de remediación y sección de firmas para los integrantes.*
+* 📑 **Protocolo Base de la Materia (PDF):** `Ciberseguridad Actividad 3 Avance de Proyecto..pdf`
 
 ---
 
-## 🛡️ Medidas de Mitigación Recomendadas
+## Matriz de Vulnerabilidades y Medidas de Mitigación
 
-1. **Contra SQLi:** Implementar consultas preparadas (Prepared Statements / Consultas parametrizadas) o un ORM seguro que impida la interpretación de datos de usuario como código SQL.
-2. **Contra DoS:** Configurar middleware de limitación de tasa (*rate limiting*, e.g. `express-rate-limit`) que restrinja el número máximo de solicitudes por IP en una ventana de tiempo, e implementar balanceadores de carga y capas de caché.
-3. **Control de Acceso:** Mantener rotación de claves criptográficas, tiempos de expiración reducidos en los Access Tokens (ej. 15-60 min) y validar estrictamente los *claims* de roles en cada transacción sensible.
+| Vulnerabilidad | Ubicación | Impacto | Mitigación Técnica en Producción |
+| :--- | :--- | :--- | :--- |
+| **Inyección SQL** | `GET /api/productos/buscar` | Exfiltración de hardware confidencial o dado de baja. | Sustituir concatenación por **Prepared Statements** (consultas parametrizadas `$1, $2`). |
+| **Bypass SQLi en Login** | `POST /api/auth/login` | Suplantación completa de administradores eludiendo bcrypt. | Parametrizar la búsqueda de usuarios por correo y validar siempre `bcrypt.compare()` antes de emitir tokens. |
+| **Denegación de Servicio** | `GET /api/productos` | Agotamiento del pool de conexiones y latencia degradada. | Integrar `express-rate-limit` (máx. 100 peticiones cada 15 min por IP) y caché en memoria/Redis. |
+| **Control de Acceso (JWT)** | `POST /api/productos/modificar` | Modificación no autorizada de inventario. | **Protegido:** Validación matemática de firma, expiración y claim de rol (`admin`). Rotación periódica de claves. |
+
+---
+
+## Licencia y Uso Académico
+
+Proyecto desarrollado exclusivamente con fines educativos y de investigación para la materia de **Ciberseguridad** en la **Universidad Tecmilenio Campus Ferrería**.

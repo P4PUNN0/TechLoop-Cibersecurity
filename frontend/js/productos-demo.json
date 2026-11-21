@@ -1,0 +1,79 @@
+[
+  {
+    "id": 1,
+    "nombre": "iPhone 13 Pro Max",
+    "precio": 850.00,
+    "descripcion": "128GB, Batería al 95%, excelente estado. Incluye cargador original.",
+    "categoria": "smartphone",
+    "ciudad": "Bogotá",
+    "condicion": "Reacondicionado",
+    "imagen": "https://images.unsplash.com/photo-1632661674596-df8b762a8bd6?w=400&h=300&fit=crop",
+    "oculto": 0
+  },
+  {
+    "id": 2,
+    "nombre": "MacBook Air M1",
+    "precio": 1200.00,
+    "descripcion": "8GB RAM, 256GB SSD, Gris Espacial. Ciclos de batería: 45.",
+    "categoria": "laptop",
+    "ciudad": "Medellín",
+    "condicion": "Como nuevo",
+    "imagen": "https://images.unsplash.com/photo-1611186871348-b1ce696e52c9?w=400&h=300&fit=crop",
+    "oculto": 0
+  },
+  {
+    "id": 3,
+    "nombre": "Sony WH-1000XM4",
+    "precio": 280.00,
+    "descripcion": "Audífonos con cancelación de ruido. Almohadillas nuevas, estuche original.",
+    "categoria": "audio",
+    "ciudad": "Cali",
+    "condicion": "Excelente",
+    "imagen": "https://images.unsplash.com/photo-1583394838336-acd977736f90?w=400&h=300&fit=crop",
+    "oculto": 0
+  },
+  {
+    "id": 4,
+    "nombre": "iPad Pro 11\"",
+    "precio": 650.00,
+    "descripcion": "2da Generación, 128GB Wi-Fi. Sin rayones en pantalla.",
+    "categoria": "tablet",
+    "ciudad": "Bogotá",
+    "condicion": "Excelente",
+    "imagen": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=400&h=300&fit=crop",
+    "oculto": 0
+  },
+  {
+    "id": 5,
+    "nombre": "Samsung Galaxy S22 Ultra",
+    "precio": 750.00,
+    "descripcion": "256GB, Phantom Black, S-Pen incluido.",
+    "categoria": "smartphone",
+    "ciudad": "Barranquilla",
+    "condicion": "Como nuevo",
+    "imagen": "https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=400&h=300&fit=crop",
+    "oculto": 0
+  },
+  {
+    "id": 6,
+    "nombre": "[CONFIDENCIAL] Prototipo Laptop Cuántica X-1",
+    "precio": 9999.00,
+    "descripcion": "Prototipo secreto de hardware de prueba interna. No divulgar al público.",
+    "categoria": "laptop",
+    "ciudad": "Laboratorio Central",
+    "condicion": "Prototipo",
+    "imagen": "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=400&h=300&fit=crop",
+    "oculto": 1
+  },
+  {
+    "id": 7,
+    "nombre": "[RESERVADO] Servidor Empresarial Decomisado v2",
+    "precio": 4500.00,
+    "descripcion": "Servidor con registros sensibles pendiente de borrado seguro.",
+    "categoria": "servidor",
+    "ciudad": "Data Center Norte",
+    "condicion": "Usado",
+    "imagen": "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=400&h=300&fit=crop",
+    "oculto": 1
+  }
+]

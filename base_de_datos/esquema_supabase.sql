@@ -39,3 +39,44 @@ VALUES
 -- 5. Consulta de verificación:
 -- Los usuarios normales solo deberían ver 5 productos:
 -- SELECT * FROM productos WHERE oculto = 0;
+
+-- ====================================================================
+-- TABLA DE USUARIOS Y CONTROL DE ACCESO
+-- Contraseñas cifradas mediante algoritmo seguro bcrypt (costo 10).
+-- ====================================================================
+
+-- 6. Eliminar la tabla de usuarios si ya existe
+DROP TABLE IF EXISTS usuarios;
+
+-- 7. Crear la tabla de usuarios con contraseñas cifradas
+CREATE TABLE usuarios (
+    id SERIAL PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    correo VARCHAR(150) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    rol VARCHAR(50) NOT NULL DEFAULT 'cliente', -- 'admin', 'cliente'
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. Insertar usuarios de prueba con contraseñas hasheadas con bcrypt:
+--
+-- Credencial unificada para pruebas de laboratorio: 'TechLoop2026!'
+--   * admin@techloop.com     -> TechLoop2026!  (Rol: admin)
+--   * rodrigo@techloop.com   -> TechLoop2026!  (Rol: admin)
+--   * ian@techloop.com       -> TechLoop2026!  (Rol: admin)
+--   * jose@techloop.com      -> TechLoop2026!  (Rol: cliente)
+INSERT INTO usuarios (nombre, correo, password_hash, rol)
+VALUES
+('Administrador TechLoop', 'admin@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+('Rodrigo Pérez', 'rodrigo@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+('Ian Rogers', 'ian@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+('José Hernández', 'jose@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'cliente');
+
+-- 9. Consultas de demostración pedagógica:
+--
+-- Login legítimo (parametrizado seguro):
+-- SELECT * FROM usuarios WHERE correo = $1; (y verificación posterior con bcrypt.compare)
+--
+-- Login vulnerable (concatenación susceptible a tautología 1=1):
+-- SELECT * FROM usuarios WHERE correo = '' OR '1'='1' -- ' AND password_hash = '...';
+

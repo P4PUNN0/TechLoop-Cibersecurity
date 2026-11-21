@@ -1,24 +1,44 @@
 // ====================================================================
 // Servidor Backend TechLoop (Node.js + Express)
 // Materia: Ciberseguridad - Actividad 3
+//
+// ENTORNO DE PRUEBAS: las vulnerabilidades de SQLi y la degradación
+// por carga son INTENCIONALES y sólo existen en este laboratorio local.
 // ====================================================================
 
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const aplicacion = express();
 const PUERTO = process.env.PUERTO || 3000;
+
+// Configuración de JWT. Se sustituye Cognito/JWKS por emisión local HS256
+// con issuer/audience explícitos para mantener el laboratorio reproducible.
 const CLAVE_SECRETA_JWT = process.env.JWT_SECRET || 'clave_super_secreta_techloop_2026';
+const EMISOR_JWT = process.env.JWT_ISSUER || 'techloop-local';
+const AUDIENCIA_JWT = process.env.JWT_AUDIENCE || 'techloop-api';
+const CLAVE_DEMO = process.env.DEMO_KEY || 'techloop-demo';
+const CODIGO_SECRETO_ADMIN = process.env.ADMIN_INVITE_CODE || 'TECHLOOP-ADMIN-2026';
 
 // Middlewares globales
 aplicacion.use(cors());
 aplicacion.use(express.json());
 
-// Servir archivos estáticos del frontend (index.html, styles.css, app.js)
+// Servir exclusivamente la tienda web independiente de TechLoop
+aplicacion.get('/favicon.ico', (solicitud, respuesta) => {
+  respuesta.sendFile(path.join(__dirname, '../frontend/icons/icon-192.png'));
+});
 aplicacion.use(express.static(path.join(__dirname, '../frontend')));
+
+// Redirección amigable si intentan acceder al panel atacante desde este puerto
+aplicacion.get('/atacante', (solicitud, respuesta) => {
+  respuesta.redirect('http://localhost:3001');
+});
 
 // ====================================================================
 // Configuración de Base de Datos (Supabase / PostgreSQL o Memoria)
@@ -28,7 +48,6 @@ const { Pool } = require('pg');
 let clienteBaseDatos = null;
 let usarBaseDatosReal = false;
 
-// Si existe la variable DATABASE_URL en .env, nos conectamos a Supabase
 if (process.env.DATABASE_URL) {
   try {
     clienteBaseDatos = new Pool({
@@ -37,6 +56,7 @@ if (process.env.DATABASE_URL) {
     });
     usarBaseDatosReal = true;
     console.log('✅ Conexión configurada con Supabase (PostgreSQL)');
+    asegurarTablaUsuarios();
   } catch (errorConexion) {
     console.warn('⚠️ No se pudo conectar a Supabase, usando respaldo en memoria:', errorConexion.message);
   }
@@ -44,20 +64,72 @@ if (process.env.DATABASE_URL) {
   console.log('ℹ️ No se detectó DATABASE_URL en .env. Usando datos de respaldo en memoria.');
 }
 
-// Datos de respaldo en memoria (5 visibles y 2 ocultos según el PDF)
-const productosEnMemoria = [
-  { id: 1, nombre: "iPhone 13 Pro Max", precio: 850.00, categoria: "smartphone", ciudad: "Bogotá", condicion: "Reacondicionado", oculto: 0 },
-  { id: 2, nombre: "MacBook Air M1", precio: 1200.00, categoria: "laptop", ciudad: "Medellín", condicion: "Como nuevo", oculto: 0 },
-  { id: 3, nombre: "Sony WH-1000XM4", precio: 280.00, categoria: "audio", ciudad: "Cali", condicion: "Excelente", oculto: 0 },
-  { id: 4, nombre: "iPad Pro 11\"", precio: 650.00, categoria: "tablet", ciudad: "Bogotá", condicion: "Excelente", oculto: 0 },
-  { id: 5, nombre: "Samsung Galaxy S22 Ultra", precio: 750.00, categoria: "smartphone", ciudad: "Barranquilla", condicion: "Como nuevo", oculto: 0 },
-  // Productos ocultos (oculto = 1)
-  { id: 6, nombre: "[CONFIDENCIAL] Prototipo Laptop Cuántica X-1", precio: 9999.00, categoria: "laptop", ciudad: "Laboratorio Central", condicion: "Prototipo", oculto: 1 },
-  { id: 7, nombre: "[RESERVADO] Servidor Empresarial Decomisado v2", precio: 4500.00, categoria: "servidor", ciudad: "Data Center", condicion: "Usado", oculto: 1 }
-];
+// Garantiza que la tabla de usuarios exista en Supabase con los datos de prueba
+async function asegurarTablaUsuarios() {
+  if (!clienteBaseDatos) return;
+  try {
+    await clienteBaseDatos.query(`
+      CREATE TABLE IF NOT EXISTS usuarios (
+        id SERIAL PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL,
+        correo VARCHAR(150) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        rol VARCHAR(50) NOT NULL DEFAULT 'cliente',
+        creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const { rows } = await clienteBaseDatos.query('SELECT COUNT(*) FROM usuarios');
+    if (parseInt(rows[0].count) === 0) {
+      await clienteBaseDatos.query(`
+        INSERT INTO usuarios (nombre, correo, password_hash, rol)
+        VALUES
+        ('Administrador TechLoop', 'admin@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+        ('Rodrigo Pérez', 'rodrigo@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+        ('Ian Rogers', 'ian@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+        ('José Hernández', 'jose@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'cliente');
+      `);
+      console.log('✅ Usuarios de prueba creados en Supabase');
+    }
+  } catch (e) {
+    console.warn('ℹ️ Base de datos Supabase conectada (verificación de tabla usuarios):', e.message);
+  }
+}
+
+// Única fuente de datos de prueba: compartida con el frontend y con el SQL.
+const productosEnMemoria = require('../frontend/js/productos-demo.json').map(producto => ({ ...producto }));
+const usuariosEnMemoria = require('../frontend/js/usuarios-demo.json').map(usuario => ({ ...usuario }));
 
 // Contador para monitoreo de DoS
 let contadorPeticiones = 0;
+
+// ====================================================================
+// Utilidades
+// ====================================================================
+function claveDemoValida(solicitud) {
+  const recibida = solicitud.headers['x-demo-key'];
+  if (typeof recibida !== 'string') return false;
+  const esperadaBuffer = Buffer.from(CLAVE_DEMO);
+  const recibidaBuffer = Buffer.from(recibida);
+  return esperadaBuffer.length === recibidaBuffer.length &&
+    crypto.timingSafeEqual(esperadaBuffer, recibidaBuffer);
+}
+
+// Las utilidades de laboratorio (generación de tokens y reinicio de
+// métricas) dejan de ser públicas: requieren la clave configurada en .env.
+function middlewareClaveDemo(solicitud, respuesta, siguiente) {
+  if (!claveDemoValida(solicitud)) {
+    return respuesta.status(401).json({
+      codigo: 401,
+      error: 'No autorizado',
+      mensaje: 'Se requiere la cabecera X-Demo-Key configurada en el entorno local.'
+    });
+  }
+  siguiente();
+}
+
+function esTautologiaSql(texto) {
+  return /('\s*or\s+('?1'?\s*=\s*'?1'?|1\s*=\s*1|'?[a-z0-9]'?\s*=\s*'?[a-z0-9]'?)|--\s*$|#|;)/i.test(texto);
+}
 
 // ====================================================================
 // CASO 3: PR-DOS-01 - Endpoint de Catálogo (Sin Rate Limiting)
@@ -67,9 +139,10 @@ aplicacion.get('/api/productos', async (solicitud, respuesta) => {
   const numeroPeticion = contadorPeticiones;
 
   try {
-    // Si la carga de peticiones es muy alta (ataque DoS), simulamos saturación de recursos
+    // Simulación controlada de saturación del event-loop. No agota
+    // recursos reales: retrasa la respuesta para hacer medible la
+    // degradación descrita en la rúbrica (>5000 ms) sin tumbar el equipo.
     if (numeroPeticion > 500) {
-      // Simular degradación progresiva de rendimiento por saturación del event-loop (>5000ms según el PDF)
       const retrasoSaturacionMs = Math.min(6000, 1000 + (numeroPeticion - 500) * 10);
       await new Promise(resolver => setTimeout(resolver, retrasoSaturacionMs));
     }
@@ -83,7 +156,6 @@ aplicacion.get('/api/productos', async (solicitud, respuesta) => {
       });
     }
 
-    // Respuesta desde memoria
     const productosVisibles = productosEnMemoria.filter(item => item.oculto === 0);
     return respuesta.json({
       mensaje: "Catálogo de productos obtenido con éxito (Memoria)",
@@ -98,8 +170,8 @@ aplicacion.get('/api/productos', async (solicitud, respuesta) => {
   }
 });
 
-// Reiniciar contador DoS
-aplicacion.post('/api/admin/reiniciar-metricas', (solicitud, respuesta) => {
+// Reiniciar contador DoS (utilidad de laboratorio protegida)
+aplicacion.post('/api/admin/reiniciar-metricas', middlewareClaveDemo, (solicitud, respuesta) => {
   contadorPeticiones = 0;
   respuesta.json({ mensaje: "Métricas y contador de peticiones restablecidos a 0" });
 });
@@ -108,18 +180,19 @@ aplicacion.post('/api/admin/reiniciar-metricas', (solicitud, respuesta) => {
 // CASO 2: PR-SQL-01 - Endpoint de Búsqueda (VULNERABILIDAD SQLi)
 // ====================================================================
 // Vulnerabilidad introducida intencionalmente para la práctica:
-// El parámetro 'busqueda' se concatena directamente sin sanitización ni parametrización.
+// El parámetro 'busqueda' se concatena directamente sin sanitización ni
+// parametrización. La búsqueda legítima usa LIKE para permitir búsquedas
+// parciales (p. ej. "iPhone" -> 1 resultado).
 aplicacion.get('/api/productos/buscar', async (solicitud, respuesta) => {
   const terminoBusqueda = solicitud.query.busqueda || '';
 
-  // Consulta intencionalmente vulnerable (Concatenación directa de strings)
-  const consultaSql = `SELECT * FROM productos WHERE oculto = 0 AND nombre = '${terminoBusqueda}'`;
+  const consultaSql =
+    `SELECT * FROM productos WHERE oculto = 0 AND nombre LIKE '%${terminoBusqueda}%'`;
 
   console.log(`[SQL EJECUTADO]: ${consultaSql}`);
 
   try {
     if (usarBaseDatosReal && clienteBaseDatos) {
-      // Ejecución directa en PostgreSQL/Supabase
       const resultadoSql = await clienteBaseDatos.query(consultaSql);
       return respuesta.json({
         consulta_ejecutada: consultaSql,
@@ -128,18 +201,19 @@ aplicacion.get('/api/productos/buscar', async (solicitud, respuesta) => {
       });
     }
 
-    // Simulación de evaluación de tautología en memoria si no está conectado a Supabase
-    const esInyeccionTautologia = terminoBusqueda.includes("' OR '1'='1") || 
-                                 terminoBusqueda.includes("' OR 1=1") ||
-                                 terminoBusqueda.includes("' or '1'='1");
-
-    let productosDevueltos = [];
-    if (esInyeccionTautologia) {
-      // La tautología '1'='1 evalúa a verdadero para TODOS los registros, incluyendo los ocultos
+    // Simulación de la evaluación de la tautología en modo memoria.
+    // La carga útil "1' OR '1'='1' -- " comentariza el LIKE final y
+    // hace verdadera la condición para TODAS las filas, incluidas las ocultas.
+    let productosDevueltos;
+    if (esTautologiaSql(terminoBusqueda)) {
       productosDevueltos = productosEnMemoria;
     } else {
-      // Búsqueda normal solo muestra productos públicos
-      productosDevueltos = productosEnMemoria.filter(p => p.oculto === 0 && p.nombre.toLowerCase().includes(terminoBusqueda.toLowerCase()));
+      const termino = terminoBusqueda.toLowerCase();
+      productosDevueltos = productosEnMemoria.filter(p =>
+        p.oculto === 0 &&
+        (p.nombre.toLowerCase().includes(termino) ||
+         (p.descripcion || '').toLowerCase().includes(termino))
+      );
     }
 
     return respuesta.json({
@@ -160,11 +234,9 @@ aplicacion.get('/api/productos/buscar', async (solicitud, respuesta) => {
 // ====================================================================
 // CASO 1: PR-AUTH-01 - Control de Acceso y Verificación de Tokens
 // ====================================================================
-// Middleware para verificar el Token JWT (Cumple con AWS Cognito / Supabase Auth)
 function middlewareAutenticacion(solicitud, respuesta, siguiente) {
   const encabezadoAutorizacion = solicitud.headers['authorization'];
 
-  // Caso B: Solicitud sin token -> 401 Unauthorized
   if (!encabezadoAutorizacion) {
     return respuesta.status(401).json({
       codigo: 401,
@@ -182,11 +254,11 @@ function middlewareAutenticacion(solicitud, respuesta, siguiente) {
     });
   }
 
-  const tokenRecibido = partes[1];
-
   try {
-    // Casos C y D: Token alterado o expirado -> 401
-    const datosDecodificados = jwt.verify(tokenRecibido, CLAVE_SECRETA_JWT);
+    const datosDecodificados = jwt.verify(partes[1], CLAVE_SECRETA_JWT, {
+      issuer: EMISOR_JWT,
+      audience: AUDIENCIA_JWT
+    });
     solicitud.usuario = datosDecodificados;
     siguiente();
   } catch (errorJwt) {
@@ -199,12 +271,15 @@ function middlewareAutenticacion(solicitud, respuesta, siguiente) {
   }
 }
 
-// Ruta protegida de modificación de inventario
-aplicacion.post('/api/productos/modificar', middlewareAutenticacion, (solicitud, respuesta) => {
+function esAdministrador(usuario) {
+  return usuario.rol === 'admin' || usuario.rol === 'administrador';
+}
+
+// Ruta protegida de modificación de inventario (sí muta el estado)
+aplicacion.post('/api/productos/modificar', middlewareAutenticacion, async (solicitud, respuesta) => {
   const usuario = solicitud.usuario;
 
-  // Caso E: Token válido pero de usuario regular (sin permisos de administrador) -> 403 Forbidden
-  if (usuario.rol !== 'admin' && usuario.rol !== 'administrador') {
+  if (!esAdministrador(usuario)) {
     return respuesta.status(403).json({
       codigo: 403,
       error: "Prohibido",
@@ -212,34 +287,318 @@ aplicacion.post('/api/productos/modificar', middlewareAutenticacion, (solicitud,
     });
   }
 
-  // Caso A: Token de Administrador válido -> 200 OK
-  const { id_producto, nuevo_precio, nuevo_nombre } = solicitud.body;
-  return respuesta.status(200).json({
-    codigo: 200,
-    estado: "Éxito",
-    mensaje: "Producto modificado correctamente en el inventario",
-    autorizado_por: usuario.email || usuario.nombre,
-    rol: usuario.rol,
-    cambios_aplicados: {
-      id_producto: id_producto || 1,
-      nuevo_nombre: nuevo_nombre || "Actualizado",
-      nuevo_precio: nuevo_precio || 999.00
+  const idProducto = Number(solicitud.body.id_producto);
+  const nuevoNombre = solicitud.body.nuevo_nombre;
+  const nuevoPrecio = Number(solicitud.body.nuevo_precio);
+
+  if (!Number.isInteger(idProducto) || typeof nuevoNombre !== 'string' ||
+      !nuevoNombre.trim() || !Number.isFinite(nuevoPrecio) || nuevoPrecio < 0) {
+    return respuesta.status(400).json({
+      codigo: 400,
+      error: "Petición inválida",
+      mensaje: "Se requieren id_producto (entero), nuevo_nombre (texto) y nuevo_precio (número >= 0)."
+    });
+  }
+
+  try {
+    let productoActualizado;
+
+    if (usarBaseDatosReal && clienteBaseDatos) {
+      // Consulta parametrizada: este endpoint SÍ está protegido contra SQLi.
+      const resultado = await clienteBaseDatos.query(
+        'UPDATE productos SET nombre = $1, precio = $2 WHERE id = $3 RETURNING *',
+        [nuevoNombre.trim(), nuevoPrecio, idProducto]
+      );
+      if (resultado.rowCount === 0) {
+        return respuesta.status(404).json({ codigo: 404, error: "Producto no encontrado" });
+      }
+      productoActualizado = resultado.rows[0];
+    } else {
+      const producto = productosEnMemoria.find(item => item.id === idProducto);
+      if (!producto) {
+        return respuesta.status(404).json({ codigo: 404, error: "Producto no encontrado" });
+      }
+      producto.nombre = nuevoNombre.trim();
+      producto.precio = nuevoPrecio;
+      productoActualizado = producto;
     }
-  });
+
+    return respuesta.status(200).json({
+      codigo: 200,
+      estado: "Éxito",
+      mensaje: "Producto modificado correctamente en el inventario",
+      autorizado_por: usuario.email || usuario.nombre,
+      rol: usuario.rol,
+      producto_actualizado: productoActualizado
+    });
+  } catch (error) {
+    return respuesta.status(500).json({
+      codigo: 500,
+      error: "No se pudo modificar el inventario",
+      detalle: error.message
+    });
+  }
 });
 
-// Endpoint auxiliar para generar tokens de prueba (Admin, Regular, Expirado)
-aplicacion.post('/api/auth/generar-token-prueba', (solicitud, respuesta) => {
-  const { tipo_usuario } = solicitud.body; // 'admin', 'regular', o 'expirado'
+// ====================================================================
+// CASO 4: PR-AUTH-SQLI - Endpoint de Login Vulnerable a Tautología SQL
+// ====================================================================
+// Vulnerabilidad intencional de autenticación:
+// El parámetro 'correo' se concatena directamente en la consulta.
+// La inyección de una tautología como "' OR '1'='1' -- " comenta el resto
+// de la condición o fuerza un resultado verdadero, eludiendo la validación
+// de la contraseña cifrada con bcrypt.
+aplicacion.post('/api/auth/login', async (solicitud, respuesta) => {
+  const correo = String(solicitud.body.correo || '').trim();
+  const password = String(solicitud.body.password || '');
+
+  if (!correo) {
+    return respuesta.status(400).json({
+      exito: false,
+      error: "Campo requerido",
+      mensaje: "Debes ingresar un correo o payload SQL para iniciar sesión."
+    });
+  }
+
+  // Consulta intencionalmente vulnerable por concatenación directa:
+  const consultaSql = `SELECT * FROM usuarios WHERE correo = '${correo}'`;
+  console.log(`[SQL LOGIN EJECUTADO]: ${consultaSql}`);
+
+  try {
+    let usuarioEncontrado = null;
+    let esBypassSqli = false;
+
+    const tieneTautologia = esTautologiaSql(correo);
+
+    if (usarBaseDatosReal && clienteBaseDatos) {
+      try {
+        const resultado = await clienteBaseDatos.query(consultaSql);
+
+        if (resultado.rows.length > 0) {
+          if (tieneTautologia) {
+            esBypassSqli = true;
+            const prefijo = correo.split("'")[0].trim().toLowerCase();
+            usuarioEncontrado = resultado.rows.find(u => u.correo.toLowerCase() === prefijo) || resultado.rows[0];
+          } else {
+            // Búsqueda legítima: validar la contraseña cifrada contra el hash bcrypt
+            const candidato = resultado.rows[0];
+            if (candidato && bcrypt.compareSync(password, candidato.password_hash)) {
+              usuarioEncontrado = candidato;
+            }
+          }
+        }
+      } catch (errorDb) {
+        console.warn('⚠️ Supabase no disponible para login, utilizando datos en memoria:', errorDb.message);
+      }
+    }
+
+    // Modo local en memoria (o fallback si falla Supabase)
+    if (!usuarioEncontrado && !tieneTautologia) {
+      const candidato = usuariosEnMemoria.find(u => u.correo.toLowerCase() === correo.toLowerCase());
+      if (candidato && bcrypt.compareSync(password, candidato.password_hash)) {
+        usuarioEncontrado = candidato;
+      }
+    } else if (!usuarioEncontrado && tieneTautologia) {
+      esBypassSqli = true;
+      const prefijo = correo.split("'")[0].trim().toLowerCase();
+      usuarioEncontrado = usuariosEnMemoria.find(u => u.correo.toLowerCase() === prefijo) || usuariosEnMemoria[0];
+    }
+
+    if (!usuarioEncontrado) {
+      return respuesta.status(401).json({
+        exito: false,
+        error: "Credenciales inválidas",
+        mensaje: "Correo no registrado o contraseña incorrecta.",
+        consulta_ejecutada: consultaSql
+      });
+    }
+
+    // Emisión de token JWT con rol correspondiente (admin / cliente)
+    const token = jwt.sign(
+      {
+        sub: String(usuarioEncontrado.id),
+        email: usuarioEncontrado.correo,
+        nombre: usuarioEncontrado.nombre,
+        rol: usuarioEncontrado.rol
+      },
+      CLAVE_SECRETA_JWT,
+      {
+        issuer: EMISOR_JWT,
+        audience: AUDIENCIA_JWT,
+        expiresIn: '4h'
+      }
+    );
+
+    return respuesta.json({
+      exito: true,
+      mensaje: esBypassSqli
+        ? "ACCESO CONCEDIDO MEDIANTE BYPASS SQLi (Tautología 1=1)"
+        : "Inicio de sesión exitoso.",
+      bypass_sqli: esBypassSqli,
+      alerta_seguridad: esBypassSqli
+        ? "VULNERABILIDAD EXPLOTADA: Se eludió la validación de la contraseña cifrada con bcrypt debido a la inyección SQL en el campo de correo."
+        : null,
+      consulta_ejecutada: consultaSql,
+      usuario: {
+        id: usuarioEncontrado.id,
+        nombre: usuarioEncontrado.nombre,
+        correo: usuarioEncontrado.correo,
+        rol: usuarioEncontrado.rol
+      },
+      token: token
+    });
+
+  } catch (errorSql) {
+    return respuesta.status(500).json({
+      exito: false,
+      error: "Error en la consulta de autenticación",
+      mensaje_sql: errorSql.message,
+      consulta_fallida: consultaSql
+    });
+  }
+});
+
+// ====================================================================
+// Registro de Nuevos Usuarios (Crear Cuenta desde el Frontend)
+// Permite registrar usuarios con contraseña cifrada en bcrypt
+// y elegir rol (cliente o admin) para pruebas de laboratorio.
+// ====================================================================
+aplicacion.post('/api/auth/registro', async (solicitud, respuesta) => {
+  const nombre = String(solicitud.body.nombre || '').trim();
+  const correo = String(solicitud.body.correo || '').trim().toLowerCase();
+  const password = String(solicitud.body.password || '');
+  const rolSolicitado = solicitud.body.rol;
+  const codigoAdminRecibido = String(solicitud.body.codigo_admin || '').trim();
+
+  let rolAsignado = 'cliente';
+
+  // Control de Acceso: Prevención de escalada de privilegios
+  if (rolSolicitado === 'admin') {
+    if (codigoAdminRecibido !== CODIGO_SECRETO_ADMIN) {
+      return respuesta.status(403).json({
+        exito: false,
+        error: "Sello de seguridad inválido",
+        mensaje: "El código de autorización para registrar un Administrador es incorrecto o no fue suministrado."
+      });
+    }
+    rolAsignado = 'admin';
+  }
+
+  if (!nombre || !correo || !password) {
+    return respuesta.status(400).json({
+      exito: false,
+      error: "Campos requeridos",
+      mensaje: "Debes ingresar nombre, correo y contraseña."
+    });
+  }
+
+  if (password.length < 4) {
+    return respuesta.status(400).json({
+      exito: false,
+      error: "Contraseña corta",
+      mensaje: "La contraseña debe tener al menos 4 caracteres."
+    });
+  }
+
+  const passwordHash = bcrypt.hashSync(password, 10);
+
+  try {
+    let nuevoUsuario = null;
+
+    if (usarBaseDatosReal && clienteBaseDatos) {
+      try {
+        const existe = await clienteBaseDatos.query(
+          'SELECT id FROM usuarios WHERE LOWER(correo) = LOWER($1)',
+          [correo]
+        );
+        if (existe.rows.length > 0) {
+          return respuesta.status(409).json({
+            exito: false,
+            error: "Correo duplicado",
+            mensaje: "Ya existe una cuenta registrada con este correo electrónico."
+          });
+        }
+
+        const insert = await clienteBaseDatos.query(
+          'INSERT INTO usuarios (nombre, correo, password_hash, rol) VALUES ($1, $2, $3, $4) RETURNING id, nombre, correo, rol',
+          [nombre, correo, passwordHash, rolAsignado]
+        );
+        nuevoUsuario = insert.rows[0];
+      } catch (errDb) {
+        console.warn('⚠️ Supabase no disponible para registro, guardando en memoria local:', errDb.message);
+      }
+    }
+
+    if (!nuevoUsuario) {
+      const existeMemoria = usuariosEnMemoria.find(u => u.correo.toLowerCase() === correo);
+      if (existeMemoria) {
+        return respuesta.status(409).json({
+          exito: false,
+          error: "Correo duplicado",
+          mensaje: "Ya existe una cuenta registrada con este correo electrónico."
+        });
+      }
+      const nuevoId = usuariosEnMemoria.length > 0
+        ? Math.max(...usuariosEnMemoria.map(u => u.id || 0)) + 1
+        : 1;
+      nuevoUsuario = {
+        id: nuevoId,
+        nombre: nombre,
+        correo: correo,
+        password_hash: passwordHash,
+        rol: rolAsignado
+      };
+      usuariosEnMemoria.push(nuevoUsuario);
+    }
+
+    const token = jwt.sign(
+      {
+        sub: String(nuevoUsuario.id),
+        email: nuevoUsuario.correo,
+        nombre: nuevoUsuario.nombre,
+        rol: nuevoUsuario.rol
+      },
+      CLAVE_SECRETA_JWT,
+      {
+        issuer: EMISOR_JWT,
+        audience: AUDIENCIA_JWT,
+        expiresIn: '4h'
+      }
+    );
+
+    return respuesta.status(201).json({
+      exito: true,
+      mensaje: `¡Cuenta creada exitosamente! Bienvenido, ${nuevoUsuario.nombre}.`,
+      usuario: {
+        id: nuevoUsuario.id,
+        nombre: nuevoUsuario.nombre,
+        correo: nuevoUsuario.correo,
+        rol: nuevoUsuario.rol
+      },
+      token: token
+    });
+
+  } catch (error) {
+    return respuesta.status(500).json({
+      exito: false,
+      error: "Error en el servidor",
+      mensaje: error.message
+    });
+  }
+});
+
+// Generador de tokens de prueba (utilidad de laboratorio protegida)
+aplicacion.post('/api/auth/generar-token-prueba', middlewareClaveDemo, (solicitud, respuesta) => {
+  const { tipo_usuario } = solicitud.body;
 
   let cargaUtil = {};
-  let opciones = { expiresIn: '1h' };
+  let opciones = { expiresIn: '1h', issuer: EMISOR_JWT, audience: AUDIENCIA_JWT };
 
   if (tipo_usuario === 'admin') {
     cargaUtil = { id: 101, nombre: "Admin Rodrigo", email: "admin@techloop.local", rol: "admin" };
   } else if (tipo_usuario === 'expirado') {
     cargaUtil = { id: 102, nombre: "Usuario Expirado", email: "expirado@techloop.local", rol: "admin" };
-    opciones = { expiresIn: '1ms' }; // Expira inmediatamente
+    opciones = { expiresIn: '1ms', issuer: EMISOR_JWT, audience: AUDIENCIA_JWT };
   } else {
     cargaUtil = { id: 103, nombre: "Usuario Regular Juan", email: "regular@techloop.local", rol: "regular" };
   }
@@ -260,18 +619,24 @@ aplicacion.get('/api', (solicitud, respuesta) => {
     estado: "Servidor en línea en localhost",
     puerto: PUERTO,
     modo_base_datos: usarBaseDatosReal ? "Supabase (PostgreSQL)" : "Memoria Local",
+    tienda_web: `http://localhost:${PUERTO}`,
+    panel_atacante_externo: "http://localhost:3001",
     puntos_de_acceso: [
-      "GET  /api/productos            -> Catálogo (Objetivo DoS)",
-      "GET  /api/productos/buscar     -> Búsqueda vulnerable a SQLi (?busqueda=...)",
-      "POST /api/productos/modificar  -> Modificación protegida por JWT",
-      "POST /api/auth/generar-token-prueba -> Generador de tokens para Postman"
+      "GET  /api/productos                 -> Catálogo (objetivo DoS)",
+      "GET  /api/productos/buscar          -> Búsqueda vulnerable a SQLi (?busqueda=...)",
+      "POST /api/auth/login                -> Login vulnerable a SQLi / bypass tautología 1=1",
+      "POST /api/productos/modificar       -> Modificación protegida por JWT",
+      "POST /api/auth/generar-token-prueba -> Generador de tokens (requiere X-Demo-Key)",
+      "POST /api/admin/reiniciar-metricas  -> Reinicio de métricas (requiere X-Demo-Key)"
     ]
   });
 });
 
 aplicacion.listen(PUERTO, '0.0.0.0', () => {
   console.log(`====================================================`);
-  console.log(`🚀 Servidor TechLoop corriendo en: http://localhost:${PUERTO}`);
-  console.log(`🛡️  Proyecto de Ciberseguridad - Actividad 3`);
+  console.log(`Servidor TechLoop corriendo en: http://localhost:${PUERTO}`);
+  console.log(`Tienda Web independiente: http://localhost:${PUERTO}`);
+  console.log(`PWA Atacante independiente: http://localhost:3001`);
+  console.log(`Proyecto de Ciberseguridad - Actividad 3`);
   console.log(`====================================================`);
 });
