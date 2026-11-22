@@ -17,13 +17,30 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const aplicacion = express();
 const PUERTO = process.env.PUERTO || 3000;
 
-// Configuración de JWT. Se sustituye Cognito/JWKS por emisión local HS256
-// con issuer/audience explícitos para mantener el laboratorio reproducible.
+// Configuración de JWT. Soporte híbrido:
+// 1. AWS Cognito (JWKS) mediante aws-jwt-verify si se configuran variables de entorno.
+// 2. Emisión local HMAC HS256 para reproducibilidad sin costo y pruebas del laboratorio (PR-AUTH-01).
 const CLAVE_SECRETA_JWT = process.env.JWT_SECRET || 'clave_super_secreta_techloop_2026';
 const EMISOR_JWT = process.env.JWT_ISSUER || 'techloop-local';
 const AUDIENCIA_JWT = process.env.JWT_AUDIENCE || 'techloop-api';
 const CLAVE_DEMO = process.env.DEMO_KEY || 'techloop-demo';
 const CODIGO_SECRETO_ADMIN = process.env.ADMIN_INVITE_CODE || 'TECHLOOP-ADMIN-2026';
+
+// Configuración opcional de AWS Cognito (según Sección 3.5.2 del documento)
+let verificadorCognito = null;
+if (process.env.COGNITO_USER_POOL_ID && process.env.COGNITO_CLIENT_ID) {
+  try {
+    const { CognitoJwtVerifier } = require('aws-jwt-verify');
+    verificadorCognito = CognitoJwtVerifier.create({
+      userPoolId: process.env.COGNITO_USER_POOL_ID,
+      tokenUse: "access",
+      clientId: process.env.COGNITO_CLIENT_ID
+    });
+    console.log('✅ Verificador de firmas JWKS de AWS Cognito inicializado.');
+  } catch (errCognito) {
+    console.warn('⚠️ No se pudo inicializar AWS Cognito verifier:', errCognito.message);
+  }
+}
 
 // Middlewares globales
 aplicacion.use(cors());
@@ -41,57 +58,128 @@ aplicacion.get('/atacante', (solicitud, respuesta) => {
 });
 
 // ====================================================================
-// Configuración de Base de Datos (Supabase / PostgreSQL o Memoria)
+// Configuración de Base de Datos (MySQL, Supabase / PostgreSQL o Memoria)
 // ====================================================================
-const { Pool } = require('pg');
-
 let clienteBaseDatos = null;
 let usarBaseDatosReal = false;
+let motorBaseDatos = 'memoria';
 
-if (process.env.DATABASE_URL) {
+if (process.env.DB_TYPE === 'mysql' || process.env.MYSQL_HOST) {
   try {
-    clienteBaseDatos = new Pool({
+    const mysql = require('mysql2/promise');
+    const poolMysql = mysql.createPool({
+      host: process.env.MYSQL_HOST || 'localhost',
+      port: Number(process.env.MYSQL_PORT) || 3306,
+      user: process.env.MYSQL_USER || 'root',
+      password: process.env.MYSQL_PASSWORD || '',
+      database: process.env.MYSQL_DATABASE || 'techloop',
+      waitForConnections: true,
+      connectionLimit: 10
+    });
+
+    clienteBaseDatos = {
+      tipo: 'mysql',
+      async query(sqlTexto, parametros = []) {
+        let sqlMysql = sqlTexto.replace(/\$(\d+)/g, '?');
+        if (/RETURNING/i.test(sqlMysql)) {
+          sqlMysql = sqlMysql.replace(/RETURNING\s+[\w\*\,\s]+/i, '').trim();
+        }
+        const [resultado] = await poolMysql.query(sqlMysql, parametros);
+        if (Array.isArray(resultado)) {
+          return { rows: resultado, rowCount: resultado.length };
+        }
+        return {
+          rows: [],
+          rowCount: resultado.affectedRows || 0,
+          insertId: resultado.insertId
+        };
+      }
+    };
+    usarBaseDatosReal = true;
+    motorBaseDatos = 'mysql';
+    console.log(`✅ Conexión configurada con MySQL (puerto ${process.env.MYSQL_PORT || 3306})`);
+    asegurarTablaUsuarios();
+  } catch (errorMysql) {
+    console.warn('⚠️ No se pudo inicializar MySQL, usando respaldo en memoria:', errorMysql.message);
+  }
+} else if (process.env.DATABASE_URL) {
+  try {
+    const { Pool } = require('pg');
+    const poolPg = new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: { rejectUnauthorized: false } // Requerido para Supabase / Neon / Render
     });
+    clienteBaseDatos = {
+      tipo: 'postgres',
+      query: (sql, params) => poolPg.query(sql, params)
+    };
     usarBaseDatosReal = true;
+    motorBaseDatos = 'postgres';
     console.log('✅ Conexión configurada con Supabase (PostgreSQL)');
     asegurarTablaUsuarios();
   } catch (errorConexion) {
     console.warn('⚠️ No se pudo conectar a Supabase, usando respaldo en memoria:', errorConexion.message);
   }
 } else {
-  console.log('ℹ️ No se detectó DATABASE_URL en .env. Usando datos de respaldo en memoria.');
+  console.log('ℹ️ No se detectó DATABASE_URL ni MySQL en .env. Usando datos de respaldo en memoria.');
 }
 
-// Garantiza que la tabla de usuarios exista en Supabase con los datos de prueba
+// Garantiza que la tabla de usuarios exista en la base de datos con los datos de prueba
 async function asegurarTablaUsuarios() {
   if (!clienteBaseDatos) return;
   try {
-    await clienteBaseDatos.query(`
-      CREATE TABLE IF NOT EXISTS usuarios (
-        id SERIAL PRIMARY KEY,
-        nombre VARCHAR(100) NOT NULL,
-        correo VARCHAR(150) UNIQUE NOT NULL,
-        password_hash VARCHAR(255) NOT NULL,
-        rol VARCHAR(50) NOT NULL DEFAULT 'cliente',
-        creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
-    const { rows } = await clienteBaseDatos.query('SELECT COUNT(*) FROM usuarios');
-    if (parseInt(rows[0].count) === 0) {
+    if (clienteBaseDatos.tipo === 'mysql') {
       await clienteBaseDatos.query(`
-        INSERT INTO usuarios (nombre, correo, password_hash, rol)
-        VALUES
-        ('Administrador TechLoop', 'admin@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
-        ('Rodrigo Pérez', 'rodrigo@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
-        ('Ian Rogers', 'ian@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
-        ('José Hernández', 'jose@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'cliente');
+        CREATE TABLE IF NOT EXISTS usuarios (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          id_usuario VARCHAR(64) DEFAULT NULL,
+          nombre VARCHAR(100) NOT NULL,
+          correo VARCHAR(150) UNIQUE NOT NULL,
+          password_hash VARCHAR(255) NOT NULL,
+          rol VARCHAR(50) NOT NULL DEFAULT 'cliente',
+          creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
       `);
-      console.log('✅ Usuarios de prueba creados en Supabase');
+      const { rows } = await clienteBaseDatos.query('SELECT COUNT(*) AS total FROM usuarios');
+      const total = rows[0]?.total ?? rows[0]?.['COUNT(*)'] ?? 0;
+      if (parseInt(total) === 0) {
+        await clienteBaseDatos.query(`
+          INSERT INTO usuarios (id_usuario, nombre, correo, password_hash, rol)
+          VALUES
+          ('cognito-admin-01', 'Administrador TechLoop', 'admin@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('cognito-rodrigo-02', 'Rodrigo Pérez', 'rodrigo@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('cognito-ian-03', 'Ian Rogers', 'ian@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('cognito-jose-04', 'José Hernández', 'jose@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'cliente');
+        `);
+        console.log('✅ Usuarios de prueba creados en MySQL');
+      }
+    } else {
+      await clienteBaseDatos.query(`
+        CREATE TABLE IF NOT EXISTS usuarios (
+          id SERIAL PRIMARY KEY,
+          nombre VARCHAR(100) NOT NULL,
+          correo VARCHAR(150) UNIQUE NOT NULL,
+          password_hash VARCHAR(255) NOT NULL,
+          rol VARCHAR(50) NOT NULL DEFAULT 'cliente',
+          creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      const { rows } = await clienteBaseDatos.query('SELECT COUNT(*) AS total FROM usuarios');
+      const total = rows[0]?.total ?? rows[0]?.count ?? 0;
+      if (parseInt(total) === 0) {
+        await clienteBaseDatos.query(`
+          INSERT INTO usuarios (nombre, correo, password_hash, rol)
+          VALUES
+          ('Administrador TechLoop', 'admin@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('Rodrigo Pérez', 'rodrigo@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('Ian Rogers', 'ian@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'admin'),
+          ('José Hernández', 'jose@techloop.com', '$2b$10$WlC/M.YJHIhaiEdLK4bEfOO0JQaOcYcQq/IPTO2REIuRWsIFIfcKe', 'cliente');
+        `);
+        console.log('✅ Usuarios de prueba creados en Supabase');
+      }
     }
   } catch (e) {
-    console.warn('ℹ️ Base de datos Supabase conectada (verificación de tabla usuarios):', e.message);
+    console.warn('ℹ️ Base de datos conectada (verificación de tabla usuarios):', e.message);
   }
 }
 
@@ -233,8 +321,9 @@ aplicacion.get('/api/productos/buscar', async (solicitud, respuesta) => {
 
 // ====================================================================
 // CASO 1: PR-AUTH-01 - Control de Acceso y Verificación de Tokens
+// Soporta validación matemática de firmas JWKS de AWS Cognito y HMAC HS256 local
 // ====================================================================
-function middlewareAutenticacion(solicitud, respuesta, siguiente) {
+async function middlewareAutenticacion(solicitud, respuesta, siguiente) {
   const encabezadoAutorizacion = solicitud.headers['authorization'];
 
   if (!encabezadoAutorizacion) {
@@ -254,21 +343,46 @@ function middlewareAutenticacion(solicitud, respuesta, siguiente) {
     });
   }
 
-  try {
-    const datosDecodificados = jwt.verify(partes[1], CLAVE_SECRETA_JWT, {
-      issuer: EMISOR_JWT,
-      audience: AUDIENCIA_JWT
-    });
-    solicitud.usuario = datosDecodificados;
-    siguiente();
-  } catch (errorJwt) {
-    return respuesta.status(401).json({
-      codigo: 401,
-      error: "No autorizado",
-      mensaje: "Token inválido, alterado o expirado",
-      detalle: errorJwt.message
-    });
+  const tokenRecibido = partes[1];
+  let usuarioAutenticado = null;
+
+  // 1. Verificación matemática mediante claves públicas JWKS de AWS Cognito si está configurado
+  if (verificadorCognito) {
+    try {
+      const payloadCognito = await verificadorCognito.verify(tokenRecibido);
+      const grupos = payloadCognito['cognito:groups'] || [];
+      const esAdmin = grupos.includes('admin') || payloadCognito['custom:rol'] === 'admin';
+      usuarioAutenticado = {
+        sub: payloadCognito.sub,
+        email: payloadCognito.username || payloadCognito.email || payloadCognito.sub,
+        nombre: payloadCognito.name || payloadCognito.username || 'Usuario Cognito',
+        rol: esAdmin ? 'admin' : 'cliente',
+        emisor: 'aws-cognito-jwks'
+      };
+    } catch (errCognito) {
+      // Si el verificador de Cognito rechaza la firma o expiración
+    }
   }
+
+  // 2. Verificación criptográfica local HMAC HS256 (garantiza pruebas de laboratorio PR-AUTH-01)
+  if (!usuarioAutenticado) {
+    try {
+      usuarioAutenticado = jwt.verify(tokenRecibido, CLAVE_SECRETA_JWT, {
+        issuer: EMISOR_JWT,
+        audience: AUDIENCIA_JWT
+      });
+    } catch (errorJwt) {
+      return respuesta.status(401).json({
+        codigo: 401,
+        error: "No autorizado",
+        mensaje: "Token inválido, alterado o expirado",
+        detalle: errorJwt.message
+      });
+    }
+  }
+
+  solicitud.usuario = usuarioAutenticado;
+  siguiente();
 }
 
 function esAdministrador(usuario) {
@@ -304,15 +418,30 @@ aplicacion.post('/api/productos/modificar', middlewareAutenticacion, async (soli
     let productoActualizado;
 
     if (usarBaseDatosReal && clienteBaseDatos) {
-      // Consulta parametrizada: este endpoint SÍ está protegido contra SQLi.
-      const resultado = await clienteBaseDatos.query(
-        'UPDATE productos SET nombre = $1, precio = $2 WHERE id = $3 RETURNING *',
-        [nuevoNombre.trim(), nuevoPrecio, idProducto]
-      );
-      if (resultado.rowCount === 0) {
-        return respuesta.status(404).json({ codigo: 404, error: "Producto no encontrado" });
+      if (clienteBaseDatos.tipo === 'mysql') {
+        await clienteBaseDatos.query(
+          'UPDATE productos SET nombre = $1, precio = $2 WHERE id_producto = $3 OR id = $3',
+          [nuevoNombre.trim(), nuevoPrecio, idProducto]
+        );
+        const sel = await clienteBaseDatos.query(
+          'SELECT * FROM productos WHERE id_producto = $1 OR id = $1',
+          [idProducto]
+        );
+        if (sel.rows.length === 0) {
+          return respuesta.status(404).json({ codigo: 404, error: "Producto no encontrado" });
+        }
+        productoActualizado = sel.rows[0];
+      } else {
+        // Consulta parametrizada en PostgreSQL: este endpoint SÍ está protegido contra SQLi.
+        const resultado = await clienteBaseDatos.query(
+          'UPDATE productos SET nombre = $1, precio = $2 WHERE id = $3 RETURNING *',
+          [nuevoNombre.trim(), nuevoPrecio, idProducto]
+        );
+        if (resultado.rowCount === 0) {
+          return respuesta.status(404).json({ codigo: 404, error: "Producto no encontrado" });
+        }
+        productoActualizado = resultado.rows[0];
       }
-      productoActualizado = resultado.rows[0];
     } else {
       const producto = productosEnMemoria.find(item => item.id === idProducto);
       if (!producto) {
@@ -519,11 +648,25 @@ aplicacion.post('/api/auth/registro', async (solicitud, respuesta) => {
           });
         }
 
-        const insert = await clienteBaseDatos.query(
-          'INSERT INTO usuarios (nombre, correo, password_hash, rol) VALUES ($1, $2, $3, $4) RETURNING id, nombre, correo, rol',
-          [nombre, correo, passwordHash, rolAsignado]
-        );
-        nuevoUsuario = insert.rows[0];
+        let nuevoUsuario = null;
+        if (clienteBaseDatos.tipo === 'mysql') {
+          const insert = await clienteBaseDatos.query(
+            'INSERT INTO usuarios (id_usuario, nombre, correo, password_hash, rol) VALUES (?, ?, ?, ?, ?)',
+            [`user-${Date.now()}`, nombre, correo, passwordHash, rolAsignado]
+          );
+          nuevoUsuario = {
+            id: insert.insertId,
+            nombre: nombre,
+            correo: correo,
+            rol: rolAsignado
+          };
+        } else {
+          const insert = await clienteBaseDatos.query(
+            'INSERT INTO usuarios (nombre, correo, password_hash, rol) VALUES ($1, $2, $3, $4) RETURNING id, nombre, correo, rol',
+            [nombre, correo, passwordHash, rolAsignado]
+          );
+          nuevoUsuario = insert.rows[0];
+        }
       } catch (errDb) {
         console.warn('⚠️ Supabase no disponible para registro, guardando en memoria local:', errDb.message);
       }

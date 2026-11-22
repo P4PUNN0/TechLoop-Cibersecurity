@@ -61,14 +61,16 @@ TechLoop/
 ├── TechLoop_Coleccion_Postman.json                  # Colección exportable de Postman v2.1.0
 ├── TechLoop_Laboratorio_Ciberseguridad.ipynb        # Cuaderno interactivo Jupyter Notebook
 ├── Ciberseguridad Actividad 3 Avance de Proyecto..pdf # Documento oficial de la actividad
-├── iniciar.sh                                       # Script de arranque en un clic (puertos 3000 y 3001)
+├── iniciar.sh                                       # Script de arranque en un clic (Linux/macOS)
+├── iniciar.bat                                      # Script de arranque en un clic (Windows CMD)
+├── iniciar.ps1                                      # Script de arranque en un clic (Windows PowerShell)
 ├── package.json
 │
 ├── backend/
-│   ├── servidor.js                                  # API REST Express con lógica y vulnerabilidades
+│   ├── servidor.js                                  # API REST Express (soporte híbrido MySQL/Postgres/Memoria y Cognito/JWT)
 │   ├── package.json
 │   ├── .env.ejemplo                                 # Plantilla de variables de entorno
-│   └── .env                                         # Configuración local / Supabase (ignorado en git)
+│   └── .env                                         # Configuración local (ignorado en git)
 │
 ├── frontend/                                        # Tienda e-commerce independiente (puerto 3000)
 │   ├── index.html                                   # Interfaz limpia con catálogo y modal de acceso
@@ -79,7 +81,7 @@ TechLoop/
 │   ├── icons/                                       # Iconos vectoriales estándar (192px y 512px)
 │   └── js/
 │       ├── auth.js                                  # Gestión de sesión, roles y fallbacks
-│       ├── productos-demo.json                      # Semilla de productos (5 visibles + 2 ocultos)
+│       ├── productos-demo.json                      # Semilla de productos (5 visibles + 2 ocultos + stock)
 │       └── usuarios-demo.json                       # Semilla de usuarios con hashes bcrypt
 │
 ├── pwa_atacante/                                    # Consola atacante independiente (puerto 3001)
@@ -99,6 +101,7 @@ TechLoop/
 │   └── crear_admin.js                               # Utilidad CLI para gestionar administradores
 │
 ├── base_de_datos/
+│   ├── esquema_mysql.sql                            # Script DDL/DML para MySQL v8.0 (puerto 3306)
 │   └── esquema_supabase.sql                         # Script DDL/DML para PostgreSQL en Supabase
 │
 └── evidencia/
@@ -114,8 +117,14 @@ TechLoop/
 * **Python:** v3.10 o superior con librería `requests` (`pip install requests`).
 
 ### Opción 1: Inicio en un Clic (Recomendado)
-Ejecuta el script de orquestación que inicia tanto la tienda como la consola atacante y abre las pestañas en tu navegador:
 
+**En Windows:**
+Haz doble clic en `iniciar.bat` o ejecuta en PowerShell:
+```powershell
+.\iniciar.ps1
+```
+
+**En Linux / macOS:**
 ```bash
 chmod +x iniciar.sh
 ./iniciar.sh
@@ -162,7 +171,7 @@ python3 scripts_ataque/ataque_dos.py --requests 100 --threads 10
 
 ### 2. Vía Colección de Postman
 
-El repositorio incluye la colección completa para Postman en [TechLoop_Coleccion_Postman.json](file:///home/rodrigo/Descargas/TechLoop/TechLoop_Coleccion_Postman.json):
+El repositorio incluye la colección completa para Postman en [TechLoop_Coleccion_Postman.json](./TechLoop_Coleccion_Postman.json):
 1. Abre **Postman** y haz clic en **Import**.
 2. Selecciona el archivo `TechLoop_Coleccion_Postman.json`.
 3. Ejecuta las peticiones de la carpeta `1. PR-AUTH-01` (`0.1`, `0.2`, `0.3` para inicializar variables).
@@ -170,7 +179,7 @@ El repositorio incluye la colección completa para Postman en [TechLoop_Coleccio
 
 ### 3. Vía Jupyter Notebook
 
-El archivo [TechLoop_Laboratorio_Ciberseguridad.ipynb](file:///home/rodrigo/Descargas/TechLoop/TechLoop_Laboratorio_Ciberseguridad.ipynb) contiene un cuaderno paso a paso con celdas ejecutables para:
+El archivo [TechLoop_Laboratorio_Ciberseguridad.ipynb](./TechLoop_Laboratorio_Ciberseguridad.ipynb) contiene un cuaderno paso a paso con celdas ejecutables para:
 * Conexión y health-check con la API.
 * Ejecución iterativa de PR-AUTH-01 con salida formateada.
 * Exfiltración de datos con PR-SQL-01 y visualización de registros reservados.
@@ -185,7 +194,7 @@ Navega a `http://localhost:3001` para disparar los ataques desde una interfaz gr
 
 ## Documentación Oficial Entregable
 
-* 📄 **Reporte Técnico Formal (PDF):** [Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf](file:///home/rodrigo/Descargas/TechLoop/Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf)  
+* 📄 **Reporte Técnico Formal (PDF):** [Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf](./Reporte_Ciberseguridad_Actividad_3_TechLoop.pdf)  
   *Compilado a 5 páginas en tamaño A4 con portada institucional, tablas de resultados esperados vs. obtenidos, capturas forenses de consola, gráficas de latencia, matriz de remediación y sección de firmas para los integrantes.*
 * 📑 **Protocolo Base de la Materia (PDF):** `Ciberseguridad Actividad 3 Avance de Proyecto..pdf`
 

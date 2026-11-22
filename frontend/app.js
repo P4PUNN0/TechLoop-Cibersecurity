@@ -82,10 +82,12 @@ function renderProducts(lista) {
     tarjeta.innerHTML = `
       <div class="card-image">
         <img src="${escaparHTML(urlSegura(producto.image || producto.imagen) || imagenPorDefecto)}"
-             alt="${escaparHTML(nombre)}" loading="lazy">
+             alt="${escaparHTML(nombre)}" loading="lazy"
+             onerror="this.onerror=null;this.src='${imagenPorDefecto}';">
         <div class="card-badges">
           ${obtenerInsignia(producto)}
           <span class="badge badge-refurbished">${escaparHTML(producto.condition || producto.condicion || 'Reacondicionado')}</span>
+          ${producto.stock !== undefined ? `<span class="badge" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;">Stock: ${escaparHTML(producto.stock)}</span>` : ''}
         </div>
       </div>
       <div class="card-content">
