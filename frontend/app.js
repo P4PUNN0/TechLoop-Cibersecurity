@@ -395,6 +395,7 @@ window.addEventListener('techloop:auth-change', () => {
 // ---------- Filtros y búsqueda ----------
 async function filterProducts() {
   const terminoBusqueda = (searchInput?.value || '').trim();
+  let productosBase = allProducts;
 
   if (terminoBusqueda) {
     try {
@@ -405,21 +406,26 @@ async function filterProducts() {
         const datos = await respuesta.json();
         if (Array.isArray(datos.productos)) {
           datos.productos.forEach(p => { p.reveladoPorSqli = true; });
-          renderProducts(datos.productos);
-          return;
+          productosBase = datos.productos;
         }
       }
-    } catch {}
+    } catch {
+      const termino = terminoBusqueda.toLowerCase();
+      productosBase = allProducts.filter(producto =>
+        (producto.nombre || producto.name || '').toLowerCase().includes(termino) ||
+        (producto.descripcion || producto.description || '').toLowerCase().includes(termino)
+      );
+    }
 
-    const termino = terminoBusqueda.toLowerCase();
-    renderProducts(allProducts.filter(producto =>
-      (producto.nombre || producto.name || '').toLowerCase().includes(termino) ||
-      (producto.descripcion || producto.description || '').toLowerCase().includes(termino)
-    ));
-    return;
+    // Si es un payload explícito de inyección SQL (para la práctica de laboratorio), mostrar todos los resultados
+    const esSqli = terminoBusqueda.includes("'") || terminoBusqueda.includes("--") || terminoBusqueda.toLowerCase().includes("or '1'='1");
+    if (esSqli) {
+      renderProducts(productosBase);
+      return;
+    }
   }
 
-  let filtrados = allProducts;
+  let filtrados = productosBase;
   if (selectedCategory !== 'all') {
     filtrados = filtrados.filter(producto =>
       (producto.categoria || producto.category) === selectedCategory
