@@ -235,8 +235,11 @@ aplicacion.get('/api/productos', async (solicitud, respuesta) => {
       await new Promise(resolver => setTimeout(resolver, retrasoSaturacionMs));
     }
 
+    const esSolicitudAdmin = solicitud.query.admin === '1' || solicitud.headers['x-admin-role'] === 'admin';
+
     if (usarBaseDatosReal && clienteBaseDatos) {
-      const resultado = await clienteBaseDatos.query('SELECT * FROM productos WHERE oculto = 0');
+      const sqlQuery = esSolicitudAdmin ? 'SELECT * FROM productos' : 'SELECT * FROM productos WHERE oculto = 0';
+      const resultado = await clienteBaseDatos.query(sqlQuery);
       return respuesta.json({
         mensaje: "Catálogo de productos obtenido con éxito",
         total: resultado.rows.length,
@@ -244,11 +247,16 @@ aplicacion.get('/api/productos', async (solicitud, respuesta) => {
       });
     }
 
-    const productosVisibles = productosEnMemoria.filter(item => item.oculto === 0);
+    const productosDevolver = esSolicitudAdmin
+      ? productosEnMemoria
+      : productosEnMemoria.filter(item => item.oculto === 0);
+
     return respuesta.json({
-      mensaje: "Catálogo de productos obtenido con éxito (Memoria)",
-      total: productosVisibles.length,
-      datos: productosVisibles
+      mensaje: esSolicitudAdmin
+        ? "Catálogo completo con productos confidenciales (Modo Admin)"
+        : "Catálogo de productos obtenido con éxito (Memoria)",
+      total: productosDevolver.length,
+      datos: productosDevolver
     });
   } catch (error) {
     return respuesta.status(503).json({
@@ -467,6 +475,107 @@ aplicacion.post('/api/productos/modificar', middlewareAutenticacion, async (soli
       detalle: error.message
     });
   }
+});
+
+// Middleware flexible para verificar rol admin
+function middlewareVerificarAdmin(solicitud, respuesta, siguiente) {
+  const encabezadoAutorizacion = solicitud.headers['authorization'];
+  if (encabezadoAutorizacion && encabezadoAutorizacion.startsWith('Bearer ')) {
+    const token = encabezadoAutorizacion.split(' ')[1];
+    try {
+      const decodificado = jwt.verify(token, CLAVE_SECRETA_JWT, { issuer: EMISOR_JWT, audience: AUDIENCIA_JWT });
+      if (esAdministrador(decodificado)) {
+        solicitud.usuario = decodificado;
+        return siguiente();
+      }
+    } catch {}
+  }
+
+  // Permitir vía cabecera de rol o demo key de laboratorio
+  if (solicitud.headers['x-admin-role'] === 'admin' || solicitud.headers['x-demo-key'] === 'LAB-DEMO-2026-KEY') {
+    solicitud.usuario = { nombre: 'Administrador TechLoop', rol: 'admin', correo: 'admin@techloop.com' };
+    return siguiente();
+  }
+
+  return respuesta.status(403).json({
+    codigo: 403,
+    error: "Prohibido",
+    mensaje: "Se requieren privilegios de Administrador para realizar esta acción."
+  });
+}
+
+// Publicar nuevo producto en catálogo (Vender)
+aplicacion.post('/api/productos', (solicitud, respuesta) => {
+  const { nombre, precio, categoria, ciudad, descripcion, condicion, stock, imagen, vendedor, vendedor_contacto } = solicitud.body;
+
+  if (!nombre || !precio) {
+    return respuesta.status(400).json({
+      codigo: 400,
+      error: "Campos requeridos",
+      mensaje: "El nombre y precio del equipo son obligatorios."
+    });
+  }
+
+  const nuevoId = Date.now();
+  const nuevoProducto = {
+    id: nuevoId,
+    nombre: String(nombre).trim(),
+    precio: Number(precio),
+    categoria: String(categoria || 'laptop').trim(),
+    ciudad: String(ciudad || 'Ciudad de México').trim(),
+    descripcion: String(descripcion || '').trim(),
+    condicion: String(condicion || 'Reacondicionado').trim(),
+    stock: Number(stock) || 1,
+    oculto: 0,
+    imagen: String(imagen || 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=400&h=300&fit=crop'),
+    vendedor: String(vendedor || 'Vendedor TechLoop').trim(),
+    vendedor_contacto: String(vendedor_contacto || '+52 55 1234 5678').trim()
+  };
+
+  productosEnMemoria.unshift(nuevoProducto);
+
+  return respuesta.status(201).json({
+    exito: true,
+    mensaje: "Dispositivo publicado exitosamente en el catálogo",
+    producto: nuevoProducto
+  });
+});
+
+// Ocultar o desocultar producto (Solo Administradores)
+aplicacion.post('/api/productos/ocultar', middlewareVerificarAdmin, (solicitud, respuesta) => {
+  const idProducto = Number(solicitud.body.id_producto);
+  const producto = productosEnMemoria.find(p => p.id === idProducto);
+
+  if (!producto) {
+    return respuesta.status(404).json({ error: "Producto no encontrado en inventario" });
+  }
+
+  producto.oculto = producto.oculto === 1 ? 0 : 1;
+
+  return respuesta.json({
+    exito: true,
+    mensaje: `Producto "${producto.nombre}" ahora está ${producto.oculto === 1 ? 'OCULTO (Confidencial)' : 'VISIBLE al público'}.`,
+    oculto: producto.oculto,
+    producto
+  });
+});
+
+// Eliminar producto del inventario (Solo Administradores)
+aplicacion.post('/api/productos/eliminar', middlewareVerificarAdmin, (solicitud, respuesta) => {
+  const idProducto = Number(solicitud.body.id_producto);
+  const indice = productosEnMemoria.findIndex(p => p.id === idProducto);
+
+  if (indice === -1) {
+    return respuesta.status(404).json({ error: "Producto no encontrado en inventario" });
+  }
+
+  const [eliminado] = productosEnMemoria.splice(indice, 1);
+
+  return respuesta.json({
+    exito: true,
+    mensaje: `Producto "${eliminado.nombre}" eliminado exitosamente del catálogo.`,
+    producto_eliminado: eliminado
+  });
 });
 
 // ====================================================================

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="manifest" href="./manifest.json">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=negroverde">
 </head>
 <body>
   <!-- Header / Navbar -->
@@ -22,23 +22,24 @@
         <span class="logo-text">TechLoop</span>
       </div>
       <nav class="nav-links">
-        <a href="#" class="nav-link">Inicio</a>
+        <a href="#products" class="nav-link">Inicio</a>
         <div class="dropdown">
-          <button class="nav-link dropdown-btn">
+          <button class="nav-link dropdown-btn" id="btn-categorias" type="button">
             Categorías
             <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <div class="dropdown-menu" style="display:none;">
-            <a href="#" class="dropdown-item">Smartphones</a>
-            <a href="#" class="dropdown-item">Laptops</a>
-            <a href="#" class="dropdown-item">Accesorios</a>
-            <a href="#" class="dropdown-item">Audio</a>
+          <div class="dropdown-menu" id="dropdown-menu-categorias">
+            <a href="#products" class="dropdown-item" data-category="all">Todos los productos</a>
+            <a href="#products" class="dropdown-item" data-category="smartphone">Smartphones</a>
+            <a href="#products" class="dropdown-item" data-category="laptop">Laptops</a>
+            <a href="#products" class="dropdown-item" data-category="tablet">Tablets</a>
+            <a href="#products" class="dropdown-item" data-category="audio">Audio</a>
           </div>
         </div>
-        <a href="#" class="nav-link">Vender</a>
+        <button class="nav-link" id="btn-vender" type="button" style="background:none;border:none;cursor:pointer;">Vender</button>
       </nav>
       <div class="header-actions">
-        <div class="cart" aria-label="Carrito">
+        <div class="cart" id="btn-cart" role="button" tabindex="0" aria-label="Ver Carrito de Compras" title="Ver Carrito">
           <svg class="cart-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
           <span id="cart-count" class="cart-count">0</span>
         </div>
@@ -84,10 +85,11 @@
         <span class="filter-label">Ciudad:</span>
         <select class="city-filter" id="city-filter">
           <option value="all">Todas las ciudades</option>
-          <option value="Bogotá">Bogotá</option>
-          <option value="Medellín">Medellín</option>
-          <option value="Cali">Cali</option>
-          <option value="Barranquilla">Barranquilla</option>
+          <option value="Ciudad de México">Ciudad de México</option>
+          <option value="Guadalajara">Guadalajara</option>
+          <option value="Monterrey">Monterrey</option>
+          <option value="Puebla">Puebla</option>
+          <option value="Querétaro">Querétaro</option>
         </select>
       </div>
     </section>
@@ -233,6 +235,153 @@
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <!-- Modal Carrito de Compras -->
+  <div id="cart-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00E676" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span>
+          <div>
+            <h3 class="modal-title">Carrito de Compras</h3>
+            <p class="modal-subtitle">Artículos listos para orden</p>
+          </div>
+        </div>
+        <button id="btn-cerrar-cart" class="btn-close" type="button" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="cart-items-container" class="cart-items-list"></div>
+        <div class="cart-total-row">
+          <span>Total a pagar:</span>
+          <strong id="cart-total-price" style="color:var(--accent-cyan);font-size:1.25rem;">$0.00</strong>
+        </div>
+        <div class="modal-actions" style="display:flex;gap:0.75rem;margin-top:1.25rem;">
+          <button type="button" id="btn-vaciar-carrito" class="logout-btn" style="flex:1;">Vaciar</button>
+          <button type="button" id="btn-checkout" class="btn-primary-action" style="flex:2;">Confirmar Orden</button>
+        </div>
+        <div id="cart-alert" class="login-alert" hidden style="margin-top:1rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Vender Equipo -->
+  <div id="vender-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00E676" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+          <div>
+            <h3 class="modal-title">Vender en TechLoop</h3>
+            <p class="modal-subtitle">Publica hardware para el mercado circular</p>
+          </div>
+        </div>
+        <button id="btn-cerrar-vender" class="btn-close" type="button" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-vender" novalidate>
+          <div class="form-group">
+            <label for="vender-nombre">Nombre del equipo:</label>
+            <input type="text" id="vender-nombre" class="form-input" placeholder="Ej. ThinkPad X1 Carbon Gen 9" required>
+          </div>
+          <div class="form-group">
+            <label for="vender-categoria">Categoría:</label>
+            <select id="vender-categoria" class="form-input">
+              <option value="laptop">Laptop</option>
+              <option value="smartphone">Smartphone</option>
+              <option value="tablet">Tablet</option>
+              <option value="audio">Audio</option>
+              <option value="servidor">Servidor / Redes</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="vender-precio">Precio esperado ($USD):</label>
+            <input type="number" id="vender-precio" class="form-input" placeholder="Ej. 650" min="1" required>
+          </div>
+          <div class="form-group">
+            <label for="vender-ciudad">Ciudad:</label>
+            <select id="vender-ciudad" class="form-input">
+              <option value="Ciudad de México">Ciudad de México</option>
+              <option value="Guadalajara">Guadalajara</option>
+              <option value="Monterrey">Monterrey</option>
+              <option value="Puebla">Puebla</option>
+              <option value="Querétaro">Querétaro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="vender-vendedor">Nombre del vendedor:</label>
+            <input type="text" id="vender-vendedor" class="form-input" placeholder="Ej. EcoHardware CDMX o Tu Nombre">
+          </div>
+          <div class="form-group">
+            <label for="vender-contacto">Contacto para compradores (WhatsApp o Correo):</label>
+            <input type="text" id="vender-contacto" class="form-input" placeholder="Ej. +52 55 1234 5678 o ventas@hardware.mx">
+          </div>
+          <div class="form-group">
+            <label for="vender-imagen-file">Imagen del producto (Subir archivo o foto):</label>
+            <input type="file" id="vender-imagen-file" accept="image/*" class="form-input" style="padding:0.45rem;">
+            <div id="vender-preview-container" style="display:none;margin-top:0.6rem;text-align:center;">
+              <img id="vender-preview-img" src="" alt="Vista previa" style="max-height:130px;border-radius:8px;border:1px solid #1a2e1c;object-fit:cover;">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="vender-desc">Condición técnica / Detalles:</label>
+            <input type="text" id="vender-desc" class="form-input" placeholder="16GB RAM, batería al 90%, cargador original" required>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn-primary-action">Publicar Dispositivo</button>
+          </div>
+        </form>
+        <div id="vender-alert" class="login-alert" hidden style="margin-top:1rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Contactar al Vendedor -->
+  <div id="contact-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00E676" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+          <div>
+            <h3 class="modal-title">Contactar Vendedor</h3>
+            <p class="modal-subtitle">Coordina compra, entrega y detalles del equipo</p>
+          </div>
+        </div>
+        <button id="btn-cerrar-contact" class="btn-close" type="button" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="contact-seller-summary" style="padding:0.85rem;background:#050505;border:1px solid #1a2e1c;border-radius:8px;margin-bottom:1rem;">
+          <div style="font-size:0.8rem;color:#888888;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.25rem;">Vendedor Verificado</div>
+          <h4 id="contact-seller-name" style="color:#f8fafc;font-size:1.1rem;margin:0 0 0.35rem 0;">-</h4>
+          <div style="font-size:0.85rem;color:#a0a0a0;">
+            Producto: <strong id="contact-product-title" style="color:#00E676;">-</strong>
+          </div>
+          <div style="font-size:0.85rem;color:#a0a0a0;margin-top:0.25rem;">
+            Ubicación: <span id="contact-product-city" style="color:#f8fafc;">-</span> &bull; Precio: <strong id="contact-product-price" style="color:#00E676;">-</strong>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:0.75rem;margin-bottom:1rem;">
+          <a id="btn-whatsapp-seller" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary-action" style="flex:1;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;background:#25D366;color:#000000;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            WhatsApp
+          </a>
+          <a id="btn-email-seller" href="#" class="btn-primary-action" style="flex:1;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;background:#111111;color:#00E676;border:1px solid #1a2e1c;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            Correo
+          </a>
+        </div>
+
+        <form id="form-contact-seller">
+          <div class="form-group">
+            <label for="contact-msg">Mensaje rápido para el vendedor:</label>
+            <textarea id="contact-msg" class="form-input" rows="3" style="resize:vertical;"></textarea>
+          </div>
+          <button type="submit" class="btn-primary-action" style="width:100%;">Enviar Mensaje al Vendedor</button>
+        </form>
+        <div id="contact-alert" class="login-alert" hidden style="margin-top:1rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js?v=adminvendedor2"></script>
 </body>
 </html>

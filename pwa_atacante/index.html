@@ -3,231 +3,314 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0b1220">
-  <meta name="description" content="Panel PWA de pruebas de ciberseguridad para el laboratorio local TechLoop.">
-  <title>TechLoop · Attack Console</title>
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="TechLoop Attack Console - Consola minimalista de pruebas de seguridad.">
+  <title>TechLoop - Attack Console</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css">
+
+  <!-- Tipografía: Space Grotesk + Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    // Limpieza forzosa de Service Worker y Caché antigua para aplicar el nuevo diseño de inmediato
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        for (var r of regs) r.unregister();
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then(function(keys) {
+        keys.forEach(function(k) { caches.delete(k); });
+      });
+    }
+  </script>
+
+  <link rel="stylesheet" href="./styles.css?v=blackgreen6">
 </head>
 <body>
+  <!-- Header Minimalista Negro y Verde -->
   <header class="app-header">
     <div class="brand">
       <img src="./icons/icon-192.png" alt="TechLoop" class="brand-image">
-      <div>
-        <strong>TechLoop</strong>
-        <small>ATTACK CONSOLE · LABORATORIO LOCAL</small>
+      <div class="brand-info">
+        <span class="brand-name">TechLoop</span>
+        <span class="brand-divider">/</span>
+        <span class="brand-label">Attack Console</span>
       </div>
     </div>
     <div class="header-status">
-      <span id="estado-red" class="estado-chip">Comprobando red…</span>
+      <span id="estado-red" class="estado-chip">Comprobando red...</span>
       <button id="btn-instalar" class="btn btn-secondary" hidden>Instalar PWA</button>
     </div>
   </header>
 
   <main>
-    <!-- CONFIGURACIÓN DEL OBJETIVO -->
+    <!-- OBJETIVO Y CONEXIÓN -->
     <section class="panel" aria-labelledby="titulo-objetivo">
-      <div class="panel-titulo">
-        <h2 id="titulo-objetivo"><svg class="panel-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:6px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Objetivo</h2>
+      <div class="panel-header">
+        <h2 id="titulo-objetivo">Objetivo y Conexión</h2>
         <span id="estado-api" class="badge badge-neutral">Sin verificar</span>
       </div>
+
       <div class="form-grid">
         <label class="campo">
-          <span>URL base del servidor</span>
+          <span class="campo-label">URL del servidor API</span>
           <input id="url-base" type="url" value="http://localhost:3000" spellcheck="false" autocomplete="off">
         </label>
-        <label class="campo">
-          <span>X-Demo-Key (utilidades de laboratorio)</span>
-          <input id="demo-key" type="password" value="techloop-demo" spellcheck="false" autocomplete="off">
-        </label>
+        <div class="campo">
+          <span class="campo-label">Clave de laboratorio (X-Demo-Key)</span>
+          <div class="input-password-wrapper">
+            <input id="demo-key" type="password" value="techloop-demo" spellcheck="false" autocomplete="off">
+            <button type="button" id="btn-toggle-demo-key" class="btn-toggle-password" aria-label="Mostrar u ocultar clave" title="Mostrar / Ocultar clave">
+              <svg id="icono-ojo-abierto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="icono-ojo-cerrado" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
         <label class="campo checkbox">
           <input id="permitir-remoto" type="checkbox">
-          <span>Permitir un objetivo externo (sólo si es tu propio servidor autorizado)</span>
+          <span>Habilitar pruebas sobre objetivo externo autorizado</span>
         </label>
       </div>
-      <p class="nota">
-        Por defecto sólo se permite <code>localhost</code> / <code>127.0.0.1</code>.
-        Todo el tráfico se genera desde tu navegador contra el servidor que tú indicas.
-      </p>
+
       <div class="acciones">
-        <button id="btn-verificar" class="btn">Verificar conexión</button>
+        <button id="btn-verificar" class="btn btn-primary">Verificar conexión</button>
         <button id="btn-limpiar-log" class="btn btn-secondary">Limpiar consola</button>
       </div>
     </section>
 
-    <!-- PESTAÑAS -->
+    <!-- NAVEGACIÓN ENTRE CASOS -->
     <nav class="tabs" role="tablist" aria-label="Casos de prueba">
-      <button class="tab activo" role="tab" aria-selected="true" data-tab="sqli">SQLi</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="dos">DoS</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="auth">JWT / RBAC</button>
+      <button class="tab activo" role="tab" aria-selected="true" data-tab="sqli">Inyección SQL</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="dos">Denegación de Servicio</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="auth">Control JWT y Roles</button>
       <button class="tab" role="tab" aria-selected="false" data-tab="mitigaciones">Mitigaciones</button>
     </nav>
 
-    <!-- CASO SQLi -->
+    <!-- CASO: INYECCIÓN SQL -->
     <section id="tab-sqli" class="tab-panel activo" role="tabpanel">
       <div class="panel">
-        <div class="panel-titulo">
-          <h2>PR-SQL-01 · Inyección SQL</h2>
-          <span class="badge badge-peligro">Vulnerabilidad intencional</span>
+        <div class="panel-header">
+          <div>
+            <h2>PR-SQL-01 - Inyección en Catálogo</h2>
+            <p class="panel-desc">El endpoint <code>GET /api/productos/buscar</code> concatena el parámetro sin sanitizar. Una tautología extrae 2 registros confidenciales.</p>
+          </div>
+          <span class="badge badge-peligro">Vulnerable</span>
         </div>
-        <p class="descripcion">
-          El endpoint <code>GET /api/productos/buscar</code> concatena el parámetro <code>busqueda</code>
-          directamente en la consulta. Compara una búsqueda legítima con la tautología que revela
-          los dos registros con <code>oculto = 1</code>.
-        </p>
+
         <label class="campo">
-          <span>Carga útil (payload)</span>
+          <span class="campo-label">Payload SQL</span>
           <input id="sqli-payload" type="text" value="1' OR '1'='1' -- " spellcheck="false">
         </label>
+
         <div class="acciones">
-          <button id="btn-buscar-legitima" class="btn btn-secondary">Búsqueda legítima (iPhone)</button>
-          <button id="btn-sqli" class="btn btn-peligro">Ejecutar inyección</button>
+          <button id="btn-buscar-legitima" class="btn btn-secondary">Búsqueda legítima ('iPhone')</button>
+          <button id="btn-sqli" class="btn btn-primary">Lanzar inyección</button>
         </div>
+
         <div class="resultado">
-          <h3>Consulta ejecutada en el servidor</h3>
-          <pre id="sqli-query" class="code">—</pre>
+          <span class="resultado-label">Consulta enviada al servidor</span>
+          <pre id="sqli-query" class="code">-</pre>
           <div id="sqli-metricas" class="metrics"></div>
           <div id="sqli-productos" class="lista-productos"></div>
           <div id="sqli-veredicto" class="veredicto"></div>
         </div>
 
+        <!-- SUBPANEL BYPASS LOGIN -->
         <div class="subpanel">
-          <h3>Bypass de Autenticación (Login SQLi con Tautología 1=1)</h3>
-          <p class="nota">
-            Demuestra la elusión de credenciales en <code>POST /api/auth/login</code> sobre usuarios con contraseñas cifradas en <code>bcrypt</code>.
-          </p>
+          <h3>Bypass de Login (Tautología en Autenticación)</h3>
+          <p class="panel-desc">Elude la comprobación de contraseña bcrypt en <code>POST /api/auth/login</code> autenticando como administrador.</p>
+
           <div class="form-grid dos">
             <label class="campo">
-              <span>Correo o Carga Útil SQL</span>
+              <span class="campo-label">Correo / Carga SQL</span>
               <input id="sqli-login-correo" type="text" value="' OR '1'='1' -- " spellcheck="false">
             </label>
             <label class="campo">
-              <span>Contraseña</span>
+              <span class="campo-label">Contraseña (opcional en bypass)</span>
               <input id="sqli-login-password" type="text" value="" placeholder="(vacío en tautología)">
             </label>
           </div>
+
           <div class="acciones">
-            <button id="btn-login-sqli" class="btn btn-peligro">Ejecutar Petición / Bypass SQLi</button>
-            <button id="btn-login-legitimo-admin" class="btn btn-secondary">Cargar Admin (admin@techloop.com)</button>
-            <button id="btn-login-legitimo-user" class="btn btn-secondary">Cargar Cliente (rodrigo@techloop.com)</button>
+            <button id="btn-login-sqli" class="btn btn-primary">Ejecutar bypass</button>
+            <button id="btn-login-legitimo-admin" class="btn btn-secondary">Admin legítimo</button>
+            <button id="btn-login-legitimo-user" class="btn btn-secondary">Cliente legítimo</button>
           </div>
-          <pre id="sqli-login-resultado" class="code">—</pre>
+
+          <pre id="sqli-login-resultado" class="code">-</pre>
         </div>
       </div>
     </section>
 
-    <!-- CASO DoS -->
+    <!-- CASO: DENEGACIÓN DE SERVICIO (DoS) -->
     <section id="tab-dos" class="tab-panel" role="tabpanel" hidden>
       <div class="panel">
-        <div class="panel-titulo">
-          <h2>PR-DOS-01 · Denegación de servicio local</h2>
-          <span class="badge badge-peligro">Sin rate-limiting</span>
+        <div class="panel-header">
+          <div>
+            <h2>PR-DOS-01 - Disponibilidad y Concurrencia</h2>
+            <p class="panel-desc">Ráfagas de peticiones hacia <code>GET /api/productos</code> con límites estrictos de concurrencia y botón de paro.</p>
+          </div>
+          <span class="badge badge-peligro">Sin rate-limit</span>
         </div>
-        <p class="descripcion">
-          Ráfaga controlada de peticiones <code>GET /api/productos</code>. El servidor simula la
-          degradación del event-loop a partir de la petición 500. Límites del panel:
-          <strong>5.000 peticiones, 50 hilos y 60 segundos</strong> como máximo.
-        </p>
+
         <div class="form-grid tres">
-          <label class="campo"><span>Peticiones totales</span><input id="dos-peticiones" type="number" value="300" min="1" max="5000"></label>
-          <label class="campo"><span>Concurrencia</span><input id="dos-hilos" type="number" value="20" min="1" max="50"></label>
-          <label class="campo"><span>Duración máx. (s)</span><input id="dos-duracion" type="number" value="60" min="1" max="60"></label>
+          <label class="campo">
+            <span class="campo-label">Peticiones totales</span>
+            <input id="dos-peticiones" type="number" value="300" min="1" max="5000">
+          </label>
+          <label class="campo">
+            <span class="campo-label">Concurrencia (hilos)</span>
+            <input id="dos-hilos" type="number" value="20" min="1" max="50">
+          </label>
+          <label class="campo">
+            <span class="campo-label">Duración máx. (segundos)</span>
+            <input id="dos-duracion" type="number" value="60" min="1" max="60">
+          </label>
         </div>
+
         <div class="acciones">
-          <button id="btn-dos-iniciar" class="btn btn-peligro">Iniciar ráfaga</button>
+          <button id="btn-dos-iniciar" class="btn btn-primary">Iniciar ráfaga</button>
           <button id="btn-dos-detener" class="btn btn-secondary" disabled>Detener</button>
-          <button id="btn-dos-reiniciar" class="btn btn-secondary">Reiniciar métricas del servidor</button>
+          <button id="btn-dos-reiniciar" class="btn btn-secondary">Reiniciar métricas</button>
           <button id="btn-dos-exportar" class="btn btn-secondary">Exportar CSV</button>
         </div>
+
         <div class="progreso"><div id="dos-barra" class="progreso-barra"></div></div>
         <div id="dos-estado" class="estado-linea">Listo.</div>
         <div id="dos-metricas" class="metrics"></div>
+
         <div class="grafica">
-          <h3>Latencia por petición (ms)</h3>
-          <canvas id="dos-grafica" width="900" height="260" aria-label="Gráfica de latencias"></canvas>
-          <p class="nota">La línea roja marca el umbral de 5.000 ms exigido en la rúbrica.</p>
+          <div class="grafica-header">
+            <h3>Latencia por petición (ms)</h3>
+            <span class="grafica-meta">Umbral: 5.000 ms</span>
+          </div>
+          <canvas id="dos-grafica" width="900" height="240" aria-label="Gráfica de latencias"></canvas>
         </div>
       </div>
     </section>
 
-    <!-- CASO JWT -->
+    <!-- CASO: JWT Y ROLES -->
     <section id="tab-auth" class="tab-panel" role="tabpanel" hidden>
       <div class="panel">
-        <div class="panel-titulo">
-          <h2>PR-AUTH-01 · JWT y control de acceso</h2>
-          <span class="badge badge-bueno">Control implementado</span>
+        <div class="panel-header">
+          <div>
+            <h2>PR-AUTH-01 - Control de Acceso con Tokens</h2>
+            <p class="panel-desc">Validación de firma criptográfica, expiración y roles en <code>POST /api/productos/modificar</code>.</p>
+          </div>
+          <span class="badge badge-bueno">Protegido</span>
         </div>
-        <p class="descripcion">
-          Se obtienen tokens de prueba (admin, regular y expirado) con <code>X-Demo-Key</code> y se
-          envían a <code>POST /api/productos/modificar</code>. El servidor valida firma, emisor,
-          audiencia, expiración y rol.
-        </p>
+
         <div class="acciones">
           <button id="btn-auth-admin" class="btn btn-secondary">Obtener token admin</button>
-          <button id="btn-auth-todos" class="btn">Ejecutar 5 escenarios</button>
+          <button id="btn-auth-todos" class="btn btn-primary">Ejecutar 5 escenarios</button>
         </div>
-        <pre id="auth-token" class="code">Token: —</pre>
+
+        <pre id="auth-token" class="code">Token: -</pre>
+
         <table class="tabla">
-          <thead><tr><th>Escenario</th><th>Descripción</th><th>Esperado</th><th>Obtenido</th><th>Resultado</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Escenario</th>
+              <th>Descripción</th>
+              <th>Esperado</th>
+              <th>Obtenido</th>
+              <th>Resultado</th>
+            </tr>
+          </thead>
           <tbody id="auth-resultados">
-            <tr><td colspan="5" class="vacio">Ejecuta los escenarios para ver los resultados.</td></tr>
+            <tr><td colspan="5" class="vacio">Ejecuta la suite para verificar los 5 escenarios.</td></tr>
           </tbody>
         </table>
+
+        <!-- SUBPANEL MUTACIÓN DE INVENTARIO -->
         <div class="subpanel">
-          <h3>Modificación real de inventario (requiere rol admin)</h3>
+          <h3>Modificación de Inventario (Rol Admin)</h3>
           <div class="form-grid tres">
-            <label class="campo"><span>ID producto</span><input id="mod-id" type="number" value="1" min="1"></label>
-            <label class="campo"><span>Nuevo nombre</span><input id="mod-nombre" type="text" value="iPhone 13 Pro Max (Revisado)"></label>
-            <label class="campo"><span>Nuevo precio</span><input id="mod-precio" type="number" value="799.99" min="0" step="0.01"></label>
+            <label class="campo">
+              <span class="campo-label">ID de producto</span>
+              <input id="mod-id" type="number" value="1" min="1">
+            </label>
+            <label class="campo">
+              <span class="campo-label">Nuevo nombre</span>
+              <input id="mod-nombre" type="text" value="iPhone 13 Pro Max (Revisado)">
+            </label>
+            <label class="campo">
+              <span class="campo-label">Nuevo precio</span>
+              <input id="mod-precio" type="number" value="799.99" min="0" step="0.01">
+            </label>
           </div>
-          <div class="acciones"><button id="btn-modificar" class="btn">Enviar como admin</button></div>
-          <pre id="mod-respuesta" class="code">—</pre>
+          <div class="acciones">
+            <button id="btn-modificar" class="btn btn-primary">Modificar producto</button>
+          </div>
+          <pre id="mod-respuesta" class="code">-</pre>
         </div>
       </div>
     </section>
 
-    <!-- MITIGACIONES -->
+    <!-- CASO: MITIGACIONES -->
     <section id="tab-mitigaciones" class="tab-panel" role="tabpanel" hidden>
       <div class="panel">
-        <div class="panel-titulo"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:6px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Mitigaciones recomendadas</h2></div>
-        <div class="mitigaciones">
-          <article>
-            <h3>SQLi</h3>
-            <p>Usar consultas preparadas: <code>cliente.query('... WHERE nombre LIKE $1', [`%${entrada}%`])</code>.
-            Nunca concatenar entradas del usuario.</p>
+        <div class="panel-header">
+          <div>
+            <h2>Medidas de Mitigación en Producción</h2>
+            <p class="panel-desc">Buenas prácticas técnicas aplicadas para corregir las vulnerabilidades del laboratorio.</p>
+          </div>
+          <span class="badge badge-bueno">Mitigado</span>
+        </div>
+
+        <div class="mitigaciones-grid">
+          <article class="mitigacion-card">
+            <h3>Consultas Parametrizadas (SQLi)</h3>
+            <p>Sustituir concatenación por Prepared Statements en el backend. El motor compila la consulta antes de enlazar los valores.</p>
+            <pre class="code">cliente.query('SELECT * FROM productos WHERE nombre LIKE $1', [`%${busqueda}%`]);</pre>
           </article>
-          <article>
-            <h3>DoS</h3>
-            <p><code>express-rate-limit</code> (p. ej. 100 peticiones / 15 min por IP), timeouts,
-            caché y balanceo. La ráfaga de este panel es local y está acotada.</p>
+
+          <article class="mitigacion-card">
+            <h3>Limitación de Tasa (DoS)</h3>
+            <p>Middleware <code>express-rate-limit</code> fijando un máximo de 100 peticiones por ventana de 15 minutos por dirección IP.</p>
+            <pre class="code">app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 100 }));</pre>
           </article>
-          <article>
-            <h3>JWT / RBAC</h3>
-            <p>Ideal: Cognito + JWKS verificando <code>iss</code>, <code>aud</code>, <code>exp</code> y grupos.
-            En este laboratorio se usa HS256 local con emisor/audiencia explícitos y claves de demo protegidas.</p>
+
+          <article class="mitigacion-card">
+            <h3>Verificación Criptográfica (JWT)</h3>
+            <p>Comprobación estricta de firma HMAC o RSA, fecha de expiración (exp) y validación de claims antes de procesar cambios.</p>
+            <pre class="code">jwt.verify(token, secret, { algorithms: ['HS256'] });</pre>
           </article>
-          <article>
-            <h3>Frontend</h3>
-            <p>Escapar HTML al renderizar datos de la API, restringir dominios autorizados de Firebase
-            y no duplicar configuraciones de autenticación.</p>
+
+          <article class="mitigacion-card">
+            <h3>Sanitización Frontend</h3>
+            <p>Escapar entidades HTML al renderizar respuestas dinámicas para prevenir inyección de scripts en el navegador.</p>
+            <pre class="code">const escapar = (s) => String(s).replace(/[&<>"']/g, c => MAP[c]);</pre>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- CONSOLA -->
+    <!-- CONSOLA DE EVENTOS -->
     <section class="panel consola" aria-labelledby="titulo-consola">
-      <div class="panel-titulo"><h2 id="titulo-consola"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:6px;"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Consola de eventos</h2></div>
+      <div class="panel-header">
+        <h2 id="titulo-consola">Consola de Eventos</h2>
+        <span class="consola-status">En vivo</span>
+      </div>
       <pre id="log" class="log">Listo. Verifica la conexión con el objetivo.</pre>
     </section>
   </main>
 
-  <footer>
-    <p>TechLoop · Entorno de pruebas académico · Datos ficticios · Uso exclusivo en localhost autorizado</p>
+  <footer class="app-footer">
+    <p>TechLoop - Consola de Laboratorio de Ciberseguridad - Uso exclusivo en localhost</p>
   </footer>
 
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=blackgreen6" defer></script>
 </body>
 </html>

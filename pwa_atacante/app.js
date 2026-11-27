@@ -120,22 +120,22 @@ function mostrarError(contenedor, error) {
 // ---------- Configuración y conexión ----------
 async function verificarConexion() {
   try {
-    ui.api.textContent = 'Verificando…';
+    ui.api.textContent = 'Verificando...';
     const respuesta = await peticion('/api');
     if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
     const datos = await respuesta.json();
-    ui.api.textContent = `Conectado · ${datos.modo_base_datos}`;
+    ui.api.textContent = `Conectado: ${datos.modo_base_datos}`;
     ui.api.className = 'badge badge-bueno';
-    registrar(`Objetivo verificado: ${objetivoBase()} · modo ${datos.modo_base_datos}`);
+    registrar(`Objetivo verificado: ${objetivoBase()} - modo ${datos.modo_base_datos}`);
   } catch (error) {
-    ui.api.textContent = 'Sin conexión';
+    ui.api.textContent = 'Sin conexion';
     ui.api.className = 'badge badge-peligro';
     registrar(`No se pudo verificar el objetivo: ${error.message}`);
   }
 }
 
 function actualizarEstadoRed() {
-  ui.red.textContent = navigator.onLine ? '● En línea' : '○ Sin red (modo sin conexión)';
+  ui.red.textContent = navigator.onLine ? 'En linea' : 'Sin red';
   ui.red.className = `estado-chip ${navigator.onLine ? 'en-linea' : 'sin-red'}`;
 }
 
@@ -298,7 +298,7 @@ function dibujarGrafica(resultados) {
   const ancho = lienzo.width;
   const alto = lienzo.height;
   ctx.clearRect(0, 0, ancho, alto);
-  ctx.fillStyle = '#070f1d';
+  ctx.fillStyle = '#020402';
   ctx.fillRect(0, 0, ancho, alto);
 
   if (!resultados.length) return;
@@ -309,9 +309,9 @@ function dibujarGrafica(resultados) {
   const escala = Math.max(6000, ...resultados.map(r => r.ms)) * 1.05;
   const altoUtil = alto - 20;
 
-  ctx.strokeStyle = 'rgba(255,255,255,.08)';
-  ctx.fillStyle = '#9fb0c9';
-  ctx.font = '11px monospace';
+  ctx.strokeStyle = '#132213';
+  ctx.fillStyle = '#455E45';
+  ctx.font = '11px "JetBrains Mono", monospace';
   for (let i = 1; i <= 4; i++) {
     const y = alto - (altoUtil * i / 4);
     ctx.beginPath();
@@ -324,13 +324,13 @@ function dibujarGrafica(resultados) {
   const anchoBarra = ancho / muestreo.length;
   muestreo.forEach((muestra, indice) => {
     const alturaBarra = (muestra.ms / escala) * altoUtil;
-    ctx.fillStyle = muestra.ms >= 5000 ? '#ff5252' : '#00e5ff';
+    ctx.fillStyle = muestra.ms >= 5000 ? '#00E676' : '#1F401F';
     ctx.fillRect(indice * anchoBarra, alto - alturaBarra, Math.max(1, anchoBarra - 1), alturaBarra);
   });
 
   const yUmbral = alto - (5000 / escala) * altoUtil;
-  ctx.strokeStyle = '#ff5252';
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = '#00E676';
+  ctx.setLineDash([4, 4]);
   ctx.beginPath();
   ctx.moveTo(0, yUmbral);
   ctx.lineTo(ancho, yUmbral);
@@ -555,6 +555,26 @@ $('btn-auth-admin').addEventListener('click', async () => {
 });
 $('btn-auth-todos').addEventListener('click', ejecutarEscenariosAuth);
 $('btn-modificar').addEventListener('click', modificarProducto);
+
+// ---------- Visibilidad de contraseña (Ojito) ----------
+const btnToggleDemoKey = $('btn-toggle-demo-key');
+if (btnToggleDemoKey) {
+  btnToggleDemoKey.addEventListener('click', () => {
+    const input = $('demo-key');
+    const ojoAbierto = $('icono-ojo-abierto');
+    const ojoCerrado = $('icono-ojo-cerrado');
+    if (!input) return;
+    if (input.type === 'password') {
+      input.type = 'text';
+      if (ojoAbierto) ojoAbierto.style.display = 'none';
+      if (ojoCerrado) ojoCerrado.style.display = 'block';
+    } else {
+      input.type = 'password';
+      if (ojoAbierto) ojoAbierto.style.display = 'block';
+      if (ojoCerrado) ojoCerrado.style.display = 'none';
+    }
+  });
+}
 
 // ---------- Eventos generales ----------
 $('btn-verificar').addEventListener('click', verificarConexion);

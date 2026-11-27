@@ -28,11 +28,13 @@ export function obtenerTokenActual() {
 export function guardarSesionLocal(usuario, token) {
   localStorage.setItem(CLAVE_STORAGE_USUARIO, JSON.stringify(usuario));
   localStorage.setItem(CLAVE_STORAGE_TOKEN, token);
+  window.dispatchEvent(new CustomEvent('techloop:auth-change', { detail: usuario }));
 }
 
 export function limpiarSesionLocal() {
   localStorage.removeItem(CLAVE_STORAGE_USUARIO);
   localStorage.removeItem(CLAVE_STORAGE_TOKEN);
+  window.dispatchEvent(new CustomEvent('techloop:auth-change', { detail: null }));
 }
 
 export function loginWithGoogle() {
